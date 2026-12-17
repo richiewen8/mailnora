@@ -1,0 +1,19 @@
+name: stalwart
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: stalwart
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check source and build flags
+        run: |
+          if git grep -nE 'SPDX-License-Identifier:[[:space:]]*LicenseRef-SEL|feature = "enterprise"|^enterprise[[:space:]]*=' -- crates; then exit 1; fi
+          if git grep -nE 'features .*enterprise' -- Dockerfile Dockerfile.build .github/workflows/ci*.yml; then exit 1; fi
+      - run: sudo apt-get update && sudo apt-get install -y libclang-dev cmake pkg-config
+      - run: cargo check --locked -p stalwart
+      - run: cargo check --locked -p stalwart --no-default-features --features sqlite,exchange

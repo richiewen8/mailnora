@@ -1,0 +1,22 @@
+name: webui
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: webui
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check source licenses
+        run: |
+          if git grep -nE 'SPDX-License-Identifier:[[:space:]]*LicenseRef-SEL' -- src; then exit 1; fi
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: webui/package-lock.json
+      - run: bash build.sh
+      - run: unzip -t .ignore/webui.zip index.html stalwart-app.json

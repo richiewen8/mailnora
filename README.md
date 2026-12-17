@@ -1,0 +1,15 @@
+# TrustForge Mail
+
+本项目基于 Stalwart 1.3.0 和 WebUI 2.3.1 的开源部分，按 AGPL-3.0-only 分发。上游版权、双许可声明和第三方许可见各目录中的 LICENSES。项目移除了仅按 SEL 提供的功能，包括 SCIM、多租户、企业仪表盘和实时追踪。
+
+## 从源码运行
+
+1. 保持 `stalwart` 与 `webui` 两个目录同级。按 [WebUI 构建说明](webui/README.md) 生成 `webui/.ignore/webui.zip`。
+2. 按[服务端说明](stalwart/README.md) 编译服务端，在首次初始化前设置 `TRUSTFORGE_WEBUI_PATH` 为 ZIP 的绝对路径。容器部署时将压缩包只读挂载到 `/usr/local/share/trustforge/webui.zip`。
+3. 使用全新配置和空数据目录启动。原 AGPL/SEL 版本数据库与开源版格式不同，请先备份并单独验证迁移。已有 Application 配置不会自动改为本地文件。
+
+## 贡献及发布
+
+请在对应子项目中提交可复现步骤、测试结果和变更说明，保留原作者署名。前端执行 `npm ci` 和 `npm run build`，后端执行 `cargo check --locked -p stalwart`。两个子项目各有独立的持续集成检查。
+
+本仓库同时包含服务端与 WebUI。运行 `git archive --format=zip --output=../trustforge-mail-source.zip HEAD` 可导出当前提交的源码。发布时，请向用户提供与实际部署版本匹配的源码和构建脚本。
