@@ -2,6 +2,10 @@
 
 本项目基于 Stalwart 1.3.0 和 WebUI 2.3.1 的开源部分，按 AGPL-3.0-only 分发。上游版权、双许可声明和第三方许可见各目录中的 LICENSES。项目移除了仅按 SEL 提供的功能，包括 SCIM、多租户、企业仪表盘和实时追踪。
 
+## 单机企业部署
+
+请先阅读[部署、邮件验收和灾难恢复手册](ops/README.md)。仓库根目录的 Dockerfile 同时构建后端和 WebUI。默认 Compose 配置仅在本机提供管理入口。完成初始化、备份演练和域名配置后再启用公网端口。
+
 ## 从源码运行
 
 1. 保持 `stalwart` 与 `webui` 两个目录同级。按 [WebUI 构建说明](webui/README.md) 生成 `webui/.ignore/webui.zip`。

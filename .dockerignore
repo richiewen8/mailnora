@@ -1,0 +1,10 @@
+*
+!stalwart/
+!webui/
+**/.git
+**/.env*
+**/node_modules
+**/dist
+**/target
+**/.ignore
+**/*.log

@@ -1,0 +1,33 @@
+name: Single host deployment
+on:
+  push:
+    paths:
+      - 'compose*.yaml'
+      - 'ops/**'
+      - 'Dockerfile'
+      - '.dockerignore'
+      - '.github/workflows/single-host.yml'
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  snapshots:
+    runs-on: ubuntu-latest
+    env:
+      MAIL_HOSTNAME: mail.example.test
+      BACKUP_DIR: /tmp/trustforge-backups
+    steps:
+      - uses: actions/checkout@v6
+      - run: docker compose -f compose.yaml -f compose.public.yaml -f compose.backup.yaml config --quiet
+      - run: python3 -m compileall -q ops
+      - run: docker pull ubuntu:24.04
+      - run: bash ops/test_snapshot.sh
+  delivery:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v6
+      - run: docker build -t trustforge-mail:local .
+      - run: bash ops/test_delivery.sh

@@ -1,0 +1,8 @@
+services:
+  mail:
+    volumes:
+      - type: bind
+        source: ${BACKUP_DIR:?Provide a dedicated absolute path for online backups}
+        target: /backup
+        bind:
+          create_host_path: false

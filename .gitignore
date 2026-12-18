@@ -1,0 +1,7 @@
+.env
+*.tar.gz
+*.tar.gz.sha256
+*.partial
+__pycache__/
+*.pyc
+/backups/

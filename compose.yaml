@@ -1,0 +1,23 @@
+name: trustforge
+services:
+  mail:
+    image: ${MAIL_IMAGE:-trustforge-mail:local}
+    build: .
+    hostname: ${MAIL_HOSTNAME:?Set MAIL_HOSTNAME to the mail server FQDN}
+    restart: unless-stopped
+    stop_grace_period: 2m
+    ports:
+      - "127.0.0.1:${ADMIN_PORT:-8080}:8080"
+    volumes:
+      - config:/etc/stalwart
+      - data:/var/lib/stalwart
+      - logs:/var/log/stalwart
+    logging:
+      driver: local
+      options:
+        max-size: "20m"
+        max-file: "5"
+volumes:
+  config:
+  data:
+  logs:
