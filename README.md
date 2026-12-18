@@ -4,6 +4,8 @@
 
 ## 单机企业部署
 
+直接在 Debian 13 x86-64 服务器安装可参考[物理机部署与恢复手册](ops/physical-host.md)。从 [GitHub Releases](https://github.com/richiewen8/trustforge-mail/releases) 下载服务端、WebUI 和 systemd 服务文件的整合包。
+
 请先阅读[部署、邮件验收和灾难恢复手册](ops/README.md)。仓库根目录的 Dockerfile 同时构建后端和 WebUI。默认 Compose 配置仅在本机提供管理入口。完成初始化、备份演练和域名配置后再启用公网端口。
 
 ## 从源码运行
