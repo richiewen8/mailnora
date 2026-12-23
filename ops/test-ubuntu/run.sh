@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Run inside the disposable QEMU test image. No host ports or host credentials.
+set -euo pipefail
+ssh-keygen -q -t ed25519 -N '' -f key
+printf '#cloud-config\nssh_authorized_keys:\n  - %s\n' "$(cat key.pub)" > user-data
+cloud-localds seed.img user-data
+qemu-img create -q -f qcow2 -F qcow2 -b base.img guest.img 10G
+qemu-system-x86_64 -enable-kvm -cpu host -m 3072 -smp 2 -display none -serial file:boot.log \
+    -drive file=guest.img,if=virtio -drive file=seed.img,format=raw,if=virtio \
+    -nic user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:2222-:22 &
+pid=$!
+trap 'kill "$pid" 2>/dev/null || true' EXIT
+args=(-i key -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=4)
+guest() { ssh "${args[@]}" -p 2222 ubuntu@127.0.0.1 "$@"; }
+copy() { scp "${args[@]}" -P 2222 "$@" ubuntu@127.0.0.1:; }
+wait_guest() {
+    for _ in {1..90}; do
+        if guest true 2>/dev/null; then return; fi
+        sleep 2
+    done
+    tail -25 boot.log
+    exit 1
+}
+wait_guest
+guest 'cloud-init status --wait; cat /etc/os-release | head -2'
+copy /ops/install-ubuntu.sh
+guest 'sudo bash install-ubuntu.sh mail.example.test'
+if [[ -d /candidate ]]; then
+    copy /candidate/*.tar.gz /candidate/*.sha256
+    guest 'sudo bash install-ubuntu.sh --package *.tar.gz'
+fi
+guest 'sudo bash -se' <<'CHECK'
+systemctl is-enabled trustforge-mail
+systemctl is-active trustforge-mail
+curl -fsS http://127.0.0.1:8080/admin/ | grep -qi '<html'
+ss -ltn | grep '127.0.0.1:8080'
+before=$(systemctl show trustforge-mail -p MainPID)
+if compgen -G '*.tar.gz' >/dev/null; then
+    bash install-ubuntu.sh --package *.tar.gz
+    sed -i 's/^[0-9a-f]*/bad/' *.sha256
+    if bash install-ubuntu.sh --package *.tar.gz; then exit 1; fi
+else
+    bash install-ubuntu.sh
+fi
+test "$before" = "$(systemctl show trustforge-mail -p MainPID)"
+echo "Reinstall preserved the running service"
+CHECK
+copy /ops/test_delivery.py /ops/mailcheck.py
+guest 'sudo bash -se' <<'CHECK'
+password=$(journalctl -u trustforge-mail -b -o cat | awk '/password: / {p=$NF} END {print p}')
+printf '{"bootstrap":"%s"}' "$password" | python3 test_delivery.py > /root/mail-state
+rm /run/trustforge-mail-bootstrap
+systemctl restart trustforge-mail
+python3 test_delivery.py </root/mail-state >/root/sent
+sha256sum /etc/stalwart/config.json >/root/config.sha
+echo "Delivery passed"
+CHECK
+guest 'sudo reboot' || true
+sleep 8
+wait_guest
+guest 'sudo bash -se' <<'CHECK'
+for _ in {1..90}; do
+    if systemctl is-active --quiet trustforge-mail; then break; fi
+    sleep 2
+done
+systemctl is-active trustforge-mail
+sha256sum -c /root/config.sha
+if compgen -G '*.tar.gz' >/dev/null; then
+    sha256sum *.tar.gz > "$(echo *.tar.gz).sha256"
+    bash install-ubuntu.sh --package *.tar.gz
+    sha256sum -c /root/config.sha
+fi
+python3 test_delivery.py </root/sent >/dev/null
+echo "Ubuntu systemd reboot and mailbox persistence passed"
+CHECK

@@ -1,6 +1,20 @@
 # TrustForge Mail 物理机部署与恢复
 
-本文使用 Debian 13 amd64、systemd 和本机 RocksDB。目标机无需 Docker、Rust 或 Node.js。TrustForge Mail v1.0.0 包含 Stalwart 1.3.0 开源版和 WebUI 2.3.1，执行 `stalwart --version` 显示的是组件版本。
+本文适用于 Ubuntu 26.04 amd64 和 Debian 13 amd64，使用 systemd 和本机 RocksDB。目标机无需 Docker、Rust 或 Node.js。TrustForge Mail v1.0.1 包含 Stalwart 1.3.0 开源版和 WebUI 2.3.1，执行 `stalwart --version` 显示的是组件版本。
+
+## Ubuntu 26.04 一键安装
+
+先按第 1 节检查 CPU、端口和防火墙。将示例主机名改为实际邮件服务器的完整域名。无需预先安装 Docker。如果缺少 curl，先执行 `sudo apt-get update && sudo apt-get install -y curl ca-certificates`。
+
+```bash
+curl -fsSL https://github.com/richiewen8/trustforge-mail/releases/latest/download/install-ubuntu.sh -o install-ubuntu.sh && sudo bash install-ubuntu.sh mail.example.org
+```
+
+安装器调用 GitHub 最新正式版接口并校验对应版本的安装包。首次初始化只监听 127.0.0.1:8080。执行 `sudo journalctl -u trustforge-mail -b --no-pager` 查看本次启动的临时密码，然后直接跳到第 4 节。完成向导后，常规 HTTP 监听器可能绑定所有地址，应持续限制公网访问 8080。
+
+重复安装会保留 server.env 和邮箱数据，相同程序和单元不会重启运行中的服务。升级前先按第 5 节备份，再运行 `sudo bash install-ubuntu.sh`。程序文件变化时会短暂停服；安装阶段启动失败会尝试恢复旧程序和服务单元，数据库需要单独恢复。配置和数据不匹配时应先检查挂载，避免初始化新库。
+
+离线安装时将可信的脚本、安装包及同名 .sha256 文件放入同一目录，预装 curl、ca-certificates、libstdc++6 和 python3，再执行 `sudo bash install-ubuntu.sh mail.example.org --package ./trustforge-mail-v1.0.1-linux-amd64.tar.gz`。仅使用官方发行包，校验值用于检测下载损坏。
 
 ## 1. 准备独立主机
 
@@ -22,7 +36,7 @@ sudo apt-get install -y ca-certificates curl libstdc++6 python3 unzip
 
 ```bash
 set -e
-release=v1.0.0
+release=v1.0.1
 pkg=trustforge-mail-$release-linux-amd64
 url=https://github.com/richiewen8/trustforge-mail/releases/download/$release
 mkdir -p "$HOME/trustforge-install"

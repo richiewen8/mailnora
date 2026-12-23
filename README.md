@@ -4,6 +4,12 @@
 
 ## 单机企业部署
 
+Ubuntu 26.04 amd64 物理机可使用[一键安装脚本](ops/install-ubuntu.sh)。将下面的示例主机名改成实际邮件服务器的完整域名，先在防火墙限制公网访问。脚本自动选取 GitHub 最新正式版、核验 SHA-256、配置并启动 systemd。首次启动后请按[安装与初始化步骤](ops/physical-host.md)完成邮箱域和管理员设置。
+
+```bash
+curl -fsSL https://github.com/richiewen8/trustforge-mail/releases/latest/download/install-ubuntu.sh -o install-ubuntu.sh && sudo bash install-ubuntu.sh mail.example.org
+```
+
 直接在 Debian 13 x86-64 服务器安装可参考[物理机部署与恢复手册](ops/physical-host.md)。从 [GitHub Releases](https://github.com/richiewen8/trustforge-mail/releases) 下载服务端、WebUI 和 systemd 服务文件的整合包。
 
 请先阅读[部署、邮件验收和灾难恢复手册](ops/README.md)。仓库根目录的 Dockerfile 同时构建后端和 WebUI。默认 Compose 配置仅在本机提供管理入口。完成初始化、备份演练和域名配置后再启用公网端口。

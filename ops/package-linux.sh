@@ -15,7 +15,7 @@ dir="$tmp/$name"
 mkdir "$dir"
 docker cp "$cid:/usr/local/bin/stalwart" "$dir/stalwart"
 docker cp "$cid:/usr/local/share/trustforge/webui.zip" "$dir/webui.zip"
-cp ops/{trustforge-mail.service,physical-host.md,mailcheck.py} LICENSE "$dir/"
+cp ops/{trustforge-mail.service,physical-host.md,install-ubuntu.sh,mailcheck.py} LICENSE "$dir/"
 cp -r stalwart/LICENSES "$dir/"
 printf '%s\n%s\n' "$version" "https://github.com/richiewen8/trustforge-mail/tree/$version" > "$dir/SOURCE"
 find "$dir" -type d -exec chmod 755 {} +

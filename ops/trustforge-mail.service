@@ -11,7 +11,7 @@ Group=trustforge-mail
 WorkingDirectory=/var/lib/stalwart
 EnvironmentFile=/etc/trustforge-mail/server.env
 Environment=TRUSTFORGE_WEBUI_PATH=/opt/trustforge-mail/webui.zip
-ExecStartPre=/bin/sh -ec 'test -s /etc/stalwart/config.json && test -s /var/lib/stalwart/CURRENT || test -f /run/trustforge-mail-bootstrap'
+ExecStartPre=/bin/sh -ec 'if test -e /etc/stalwart/config.json || test -e /var/lib/stalwart/CURRENT; then test -s /etc/stalwart/config.json && test -s /var/lib/stalwart/CURRENT; else test -f /run/trustforge-mail-bootstrap; fi'
 ExecStart=/opt/trustforge-mail/stalwart --config /etc/stalwart/config.json
 Restart=on-failure
 RestartSec=10
