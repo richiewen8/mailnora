@@ -1,20 +1,20 @@
-# TrustForge Mail 物理机部署与恢复
+# Mailnora 物理机部署与恢复
 
-本文适用于 Ubuntu 26.04 amd64 和 Debian 13 amd64，使用 systemd 和本机 RocksDB。目标机无需 Docker、Rust 或 Node.js。TrustForge Mail v1.0.1 包含 Stalwart 1.3.0 开源版和 WebUI 2.3.1，执行 `stalwart --version` 显示的是组件版本。
+本文适用于 Ubuntu 26.04 amd64 和 Debian 13 amd64，使用 systemd 和本机 RocksDB。目标机无需 Docker、Rust 或 Node.js。Mailnora v1.1.0 包含 Stalwart 1.3.0 开源版和 WebUI 2.3.1，执行 `mailnora --version` 显示的是组件版本。
 
 ## Ubuntu 26.04 一键安装
 
 先按第 1 节检查 CPU、端口和防火墙。将示例主机名改为实际邮件服务器的完整域名。无需预先安装 Docker。如果缺少 curl，先执行 `sudo apt-get update && sudo apt-get install -y curl ca-certificates`。
 
 ```bash
-curl -fsSL https://github.com/richiewen8/trustforge-mail/releases/latest/download/install-ubuntu.sh -o install-ubuntu.sh && sudo bash install-ubuntu.sh mail.example.org
+curl -fsSL https://github.com/richiewen8/mailnora/releases/latest/download/install-ubuntu.sh -o install-ubuntu.sh && sudo bash install-ubuntu.sh mail.example.org
 ```
 
-安装器调用 GitHub 最新正式版接口并校验对应版本的安装包。首次初始化只监听 127.0.0.1:8080。执行 `sudo journalctl -u trustforge-mail -b --no-pager` 查看本次启动的临时密码，然后直接跳到第 4 节。完成向导后，常规 HTTP 监听器可能绑定所有地址，应持续限制公网访问 8080。
+安装器调用 GitHub 最新正式版接口并校验对应版本的安装包。首次初始化只监听 127.0.0.1:8080。执行 `sudo journalctl -u mailnora -b --no-pager` 查看本次启动的临时密码，然后直接跳到第 4 节。完成向导后，常规 HTTP 监听器可能绑定所有地址，应持续限制公网访问 8080。
 
 重复安装会保留 server.env 和邮箱数据，相同程序和单元不会重启运行中的服务。升级前先按第 5 节备份，再运行 `sudo bash install-ubuntu.sh`。程序文件变化时会短暂停服；安装阶段启动失败会尝试恢复旧程序和服务单元，数据库需要单独恢复。配置和数据不匹配时应先检查挂载，避免初始化新库。
 
-离线安装时将可信的脚本、安装包及同名 .sha256 文件放入同一目录，预装 curl、ca-certificates、libstdc++6 和 python3，再执行 `sudo bash install-ubuntu.sh mail.example.org --package ./trustforge-mail-v1.0.1-linux-amd64.tar.gz`。仅使用官方发行包，校验值用于检测下载损坏。
+离线安装时将可信的脚本、安装包及同名 .sha256 文件放入同一目录，预装 curl、ca-certificates、libstdc++6 和 python3，再执行 `sudo bash install-ubuntu.sh mail.example.org --package ./mailnora-v1.1.0-linux-amd64.tar.gz`。仅使用官方发行包，校验值用于检测下载损坏。
 
 ## 1. 准备独立主机
 
@@ -36,17 +36,17 @@ sudo apt-get install -y ca-certificates curl libstdc++6 python3 unzip
 
 ```bash
 set -e
-release=v1.0.1
-pkg=trustforge-mail-$release-linux-amd64
-url=https://github.com/richiewen8/trustforge-mail/releases/download/$release
-mkdir -p "$HOME/trustforge-install"
-cd "$HOME/trustforge-install"
+release=v1.1.0
+pkg=mailnora-$release-linux-amd64
+url=https://github.com/richiewen8/mailnora/releases/download/$release
+mkdir -p "$HOME/mailnora-install"
+cd "$HOME/mailnora-install"
 curl -fLO "$url/$pkg.tar.gz"
 curl -fLO "$url/$pkg.tar.gz.sha256"
 sha256sum -c "$pkg.tar.gz.sha256"
 tar -xzf "$pkg.tar.gz"
 cd "$pkg"
-./stalwart --version
+./mailnora --version
 unzip -t webui.zip index.html stalwart-app.json
 ```
 
@@ -54,22 +54,22 @@ unzip -t webui.zip index.html stalwart-app.json
 
 ## 3. 安装服务
 
-下列步骤只用于新服务器。若已有同名账号、服务、配置或数据，请先检查原部署。备份目录建议位于独立磁盘，先挂载到 `/srv/trustforge/online`，再设置权限。
+下列步骤只用于新服务器。若已有同名账号、服务、配置或数据，请先检查原部署。备份目录建议位于独立磁盘，先挂载到 `/srv/mailnora/online`，再设置权限。
 
 ```bash
-sudo useradd --system --user-group --home-dir /var/lib/stalwart --no-create-home --shell /usr/sbin/nologin trustforge-mail
-sudo install -d -m 0755 /opt/trustforge-mail /etc/trustforge-mail
-sudo install -d -o trustforge-mail -g trustforge-mail -m 0700 \
-  /etc/stalwart /var/lib/stalwart /var/log/stalwart /srv/trustforge/online
-sudo install -m 0755 stalwart /opt/trustforge-mail/stalwart
-sudo install -m 0644 webui.zip mailcheck.py /opt/trustforge-mail/
-sudo install -m 0644 trustforge-mail.service /etc/systemd/system/
-echo 'STALWART_HOSTNAME=mail.example.org' | sudo tee /etc/trustforge-mail/server.env
-sudo systemd-analyze verify /etc/systemd/system/trustforge-mail.service
+sudo useradd --system --user-group --home-dir /var/lib/mailnora --no-create-home --shell /usr/sbin/nologin mailnora
+sudo install -d -m 0755 /opt/mailnora
+sudo install -d -o mailnora -g mailnora -m 0700 \
+  /etc/mailnora /var/lib/mailnora /var/log/mailnora /srv/mailnora/online
+sudo install -m 0755 mailnora /opt/mailnora/mailnora
+sudo install -m 0644 webui.zip mailcheck.py /opt/mailnora/
+sudo install -m 0644 mailnora.service /etc/systemd/system/
+printf 'MAILNORA_HOSTNAME=mail.example.org\nMAILNORA_RECOVERY_MODE_BIND=127.0.0.1\n' | sudo tee /etc/default/mailnora
+sudo systemd-analyze verify /etc/systemd/system/mailnora.service
 sudo systemctl daemon-reload
-sudo touch /run/trustforge-mail-bootstrap
-sudo systemctl start trustforge-mail
-sudo journalctl -u trustforge-mail -n 60 --no-pager
+sudo touch /run/mailnora-bootstrap
+sudo systemctl start mailnora
+sudo journalctl -u mailnora -n 60 --no-pager
 ```
 
 服务以专用账号运行，由 systemd 授予低端口绑定能力。日志中包含一次性管理员密码，请勿转发。首次启动标记只用于初始化，重启系统后自动消失。
@@ -82,16 +82,16 @@ sudo journalctl -u trustforge-mail -n 60 --no-pager
 ssh -N -L 18080:127.0.0.1:8080 operator@mail.example.org
 ```
 
-浏览器打开 http://127.0.0.1:18080/admin/ ，用临时账号 admin 完成向导。选择内部账号目录、RocksDB 路径 `/var/lib/stalwart/` 和默认正文存储。保留 8080 监听器供本机探测。保存永久管理员凭据，配置 TLS 证书与续期、DKIM 和专用测试邮箱。若选择自动签发，按验证方式准备 DNS 或开放对应验证端口。
+浏览器打开 http://127.0.0.1:18080/admin/ ，用临时账号 admin 完成向导。选择内部账号目录、RocksDB 路径 `/var/lib/mailnora/` 和默认正文存储。保留 8080 监听器供本机探测。保存永久管理员凭据，配置 TLS 证书与续期、DKIM 和专用测试邮箱。若选择自动签发，按验证方式准备 DNS 或开放对应验证端口。
 
 在服务器上检查初始化结果。只有两项检查都成功才移除首次启动标记并启用开机启动。
 
 ```bash
-sudo test -s /etc/stalwart/config.json && sudo test -s /var/lib/stalwart/CURRENT && \
-  sudo rm /run/trustforge-mail-bootstrap
-sudo systemctl restart trustforge-mail
-sudo systemctl enable trustforge-mail
-sudo systemctl status trustforge-mail --no-pager
+sudo test -s /etc/mailnora/config.json && sudo test -s /var/lib/mailnora/CURRENT && \
+  sudo rm /run/mailnora-bootstrap
+sudo systemctl restart mailnora
+sudo systemctl enable mailnora
+sudo systemctl status mailnora --no-pager
 curl -fsS http://127.0.0.1:8080/healthz/ready
 sudo ss -lntp
 ```
@@ -107,30 +107,30 @@ sudo ss -lntp
 未使用的 POP3S、ManageSieve 等端口保持关闭。配置主机 A 记录、有可用 IPv6 时的 AAAA、邮箱域 MX、公网 IP 的 PTR 及 SPF、DKIM、DMARC。证书生效后，在能解析该主机名的服务器上运行以下命令，按提示输入专用邮箱密码。
 
 ```bash
-python3 /opt/trustforge-mail/mailcheck.py mail.example.org probe@example.org
+python3 /opt/mailnora/mailcheck.py mail.example.org probe@example.org
 ```
 
 脚本通过 465 发信并在 993 只读核对最近 50 封邮件的 Message-ID。切换 MX 前还应与外部邮箱双向测试，检查认证结果、附件、拒绝未授权中继、证书续期、队列和磁盘告警。单机停机期间服务不可用。
 
 ## 5. 备份与恢复演练
 
-在管理界面 DataRetention 中设置文件系统备份目标 `/srv/trustforge/online`、周期与完整校验 `full`，手动触发一次备份任务并确认成功。配置文件需另行保存。将备份目录、配置和对应版本发行包复制到受保护的异机存储，单独保管加密密钥。
+在管理界面 DataRetention 中设置文件系统备份目标 `/srv/mailnora/online`、周期与完整校验 `full`，手动触发一次备份任务并确认成功。配置文件需另行保存。将备份目录、配置和对应版本发行包复制到受保护的异机存储，单独保管加密密钥。
 
 ```bash
-sudo install -d -m 0700 /root/trustforge-recovery
-sudo install -m 0600 /etc/stalwart/config.json /etc/trustforge-mail/server.env /root/trustforge-recovery/
-sudo find /srv/trustforge/online -name manifest.json -print
+sudo install -d -m 0700 /root/mailnora-recovery
+sudo install -m 0600 /etc/mailnora/config.json /etc/default/mailnora /root/mailnora-recovery/
+sudo find /srv/mailnora/online -name manifest.json -print
 ```
 
 在独立、断开对外邮件投递的恢复主机重复安装步骤，**不要创建首次启动标记或启动服务**。放回原 server.env、config.json 和备份目录，确保服务账号能读取备份。目标数据目录必须为空。下例从最新原生备份恢复，指定历史版本可追加 `--backup-name 备份名称`。加密备份追加 `--backup-key-file 密钥文件路径`，文件需包含对应 Base64 密钥。
 
 ```bash
-sudo systemctl stop trustforge-mail
-sudo install -o trustforge-mail -g trustforge-mail -m 0600 /root/trustforge-recovery/config.json /etc/stalwart/config.json
-sudo install -m 0600 /root/trustforge-recovery/server.env /etc/trustforge-mail/server.env
-sudo -u trustforge-mail /opt/trustforge-mail/stalwart \
-  --config /etc/stalwart/config.json --restore-backup /srv/trustforge/online
-sudo systemctl start trustforge-mail
+sudo systemctl stop mailnora
+sudo install -o mailnora -g mailnora -m 0600 /root/mailnora-recovery/config.json /etc/mailnora/config.json
+sudo install -m 0600 /root/mailnora-recovery/mailnora /etc/default/mailnora
+sudo -u mailnora /opt/mailnora/mailnora \
+  --config /etc/mailnora/config.json --restore-backup /srv/mailnora/online
+sudo systemctl start mailnora
 curl -fsS http://127.0.0.1:8080/healthz/ready
 ```
 
@@ -138,4 +138,17 @@ curl -fsS http://127.0.0.1:8080/healthz/ready
 
 ## 6. 升级与回滚
 
-升级前保存配置、旧发行包和已验证的备份，记录基线版本。维护窗口停止服务，整体替换程序和 WebUI，再启动并执行健康与收发检查。若数据格式已改变，使用旧版本和升级前备份在空目录恢复，先核对切换后新增邮件。排错时查看 `sudo journalctl -u trustforge-mail` 和 `/var/log/stalwart/`。如果启动保护报错，先核对数据盘挂载、CURRENT 和配置，避免重新初始化生产库。
+升级前保存配置、旧发行包和已验证的备份，记录基线版本。维护窗口停止服务，整体替换程序和 WebUI，再启动并执行健康与收发检查。若数据格式已改变，使用旧版本和升级前备份在空目录恢复，先核对切换后新增邮件。排错时查看 `sudo journalctl -u mailnora` 和 `/var/log/mailnora/`。如果启动保护报错，先核对数据盘挂载、CURRENT 和配置，避免重新初始化生产库。
+
+## 旧版迁移
+
+仅限 TrustForge Mail v1.0.1 一键安装的默认本地 RocksDB。先验证异机备份，保存旧安装包、配置、环境文件和证书，预留一份数据副本的空间。暂停收信与用户写入，在维护窗口执行以下命令。
+
+~~~bash
+curl -fsSL https://github.com/richiewen8/mailnora/releases/latest/download/install-ubuntu.sh -o install-ubuntu.sh
+sudo systemctl disable --now trustforge-mail
+sudo bash install-ubuntu.sh --migrate
+sudo systemctl status mailnora --no-pager
+~~~
+
+脚本复制旧库与配置，保留旧目录，旧日志和备份路径通过服务专用挂载指向新位置。历史备份需单独保管。核对管理界面、历史邮件、收发和备份任务后再开放写入。迁移中断时先检查新目录，勿清空旧库。未产生新邮件时可停用 mailnora 并重新启用旧服务。已有新邮件须先核对和转移增量，避免丢信。

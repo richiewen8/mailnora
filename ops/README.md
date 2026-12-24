@@ -9,8 +9,8 @@
 ```dotenv
 MAIL_HOSTNAME=mail.example.org
 ADMIN_PORT=8080
-MAIL_IMAGE=trustforge-mail:local
-BACKUP_DIR=/srv/trustforge/online
+MAIL_IMAGE=mailnora:local
+BACKUP_DIR=/srv/mailnora/online
 ```
 
 ```bash
@@ -19,12 +19,12 @@ docker compose up -d --no-build
 docker compose logs mail
 ```
 
-初始管理员密码只显示在本机日志中。限制日志访问，通过 SSH 本地转发访问远端的 127.0.0.1:8080，在浏览器打开 http://127.0.0.1:8080/admin/ 。完成向导并妥善保存永久管理员凭据。保留默认数据路径 `/var/lib/stalwart/`、HTTP 8080 监听器及默认日志目录。完成配置后重启。
+初始管理员密码只显示在本机日志中。限制日志访问，通过 SSH 本地转发访问远端的 127.0.0.1:8080，在浏览器打开 http://127.0.0.1:8080/admin/ 。完成向导并妥善保存永久管理员凭据。保留默认数据路径 `/var/lib/mailnora/`、HTTP 8080 监听器及默认日志目录。完成配置后重启。
 
 ```bash
 docker compose restart mail
 curl -fsS http://127.0.0.1:8080/healthz/ready
-docker compose exec -T mail test -s /var/lib/stalwart/CURRENT
+docker compose exec -T mail test -s /var/lib/mailnora/CURRENT
 ```
 
 如需 TLS 自动签发，提前确认所选验证方式的 DNS 或端口要求。检查主机 A/AAAA、MX、反向 PTR、SPF、DKIM 和 DMARC，确认运营商允许 TCP 25 双向通信。只为实际可用的地址发布记录。用专门测试账号验收，管理员启用多因素认证。
@@ -47,11 +47,11 @@ python3 ops/mailcheck.py mail.example.org probe@example.org
 将 BACKUP_DIR 放在独立的备份磁盘，确保 UID 2000 有写入权限。以下命令按示例路径执行。
 
 ```bash
-sudo install -d -o 2000 -g 2000 -m 0700 /srv/trustforge/online
+sudo install -d -o 2000 -g 2000 -m 0700 /srv/mailnora/online
 docker compose -f compose.yaml -f compose.public.yaml -f compose.backup.yaml up -d --no-build
 umask 077
 mkdir -p backups
-docker compose cp mail:/etc/stalwart/config.json backups/config.json
+docker compose cp mail:/etc/mailnora/config.json backups/config.json
 ```
 
 在管理界面 DataRetention 中将 backupTarget 设为 FileSystem，路径填 `/backup`，设置 backupSchedule，选择完整校验（backupVerify 的 API 值为 `full`）。默认未启用。建议先运行一次备份任务，确认任务成功并能从宿主机读取备份。按可接受的数据丢失时间设置频率。配置变化后重新保存 config.json。使用加密时将可恢复的 Base64 密钥单独保管。
@@ -79,7 +79,7 @@ curl -fsS http://127.0.0.1:8080/healthz/ready
 # 冷备份，旁边应有同名 .sha256 文件
 python3 ops/snapshot.py restore "$file" --project drill
 # 或从原生在线备份目录读取最新备份，加密备份还要传 --key /path/to/key
-python3 ops/snapshot.py restore-native /srv/trustforge/online --config backups/config.json --project drill
+python3 ops/snapshot.py restore-native /srv/mailnora/online --config backups/config.json --project drill
 ```
 
 原生恢复要求 UID 2000 可读备份及密钥。恢复过程不启动邮件服务。恢复失败时保留现场，用另一个全新项目名重试。确认生产实例已隔离，再执行 `docker compose -p drill start mail`。验证就绪状态、历史邮件、附件、账号权限、队列和本地投递。避免旧队列重复外发。切换时停用旧实例，使用相同项目名和完整 Compose 参数启动，重新启用备份。后续冷备份也要指定 `--project drill`。记录恢复耗时与最新可读邮件时间。
@@ -87,3 +87,7 @@ python3 ops/snapshot.py restore-native /srv/trustforge/online --config backups/c
 ## 回归测试
 
 在非生产 Docker 主机执行 `bash ops/test_snapshot.sh` 测试临时数据卷的备份、恢复、损坏和覆盖保护。构建镜像后执行 `bash ops/test_delivery.sh`，使用隔离容器和临时测试域，检查初始化、收发、冷恢复及在线备份恢复。两项测试都会清理各自创建的临时项目和卷。2026-12-18 的隔离测试已通过上述流程，两个恢复实例均读回同一 Message-ID。测试使用临时自签名证书和手动触发的在线备份。真实生产域名、证书、外部双向投递、定时任务、异机恢复和目标并发量仍须单独验收。
+
+## 旧版迁移
+
+先用旧版工具备份并验证，保留旧版镜像、配置和恢复工具。用旧版 Compose 文件执行 docker compose down，禁止添加 -v。升级代码后沿用原项目名与原卷，例如 docker compose -p trustforge up -d --build。生产环境还需沿用原有的 -f 文件组合和环境变量。检查三个卷是否指向原数据，验证历史邮件后再开放访问。以后所有 Compose 和 snapshot.py 操作都要指定原项目名（分别使用 -p 和 --project）。旧版离线快照请使用对应版本的工具恢复后再迁移。

@@ -4,11 +4,11 @@ services:
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - |
-        test -s /etc/stalwart/config.json && test -s /var/lib/stalwart/CURRENT || {
+        test -s /etc/mailnora/config.json && test -s /var/lib/mailnora/CURRENT || {
           echo "Missing configuration or RocksDB. Initialize or restore offline first." >&2
           exit 1
         }
-        exec /usr/local/bin/stalwart --config /etc/stalwart/config.json
+        exec /usr/local/bin/mailnora --config /etc/mailnora/config.json
     ports:
       - "25:25"
       - "443:443"

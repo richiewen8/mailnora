@@ -52,11 +52,11 @@ probe "$dest" <<<"$state" >/dev/null
 echo "Recovered the original Message-ID from the restored mailbox"
 probe "$src" backup <<<"$state" >/dev/null
 for _ in {1..90}; do
-    if docker compose -p "$src" exec -T mail sh -c 'test -s /var/log/stalwart/testbackup/backup-*/manifest.json' 2>/dev/null; then break; fi
+    if docker compose -p "$src" exec -T mail sh -c 'test -s /var/log/mailnora/testbackup/backup-*/manifest.json' 2>/dev/null; then break; fi
     sleep 1
 done
-docker compose -p "$src" cp mail:/etc/stalwart/config.json "$tmp/config.json"
-docker compose -p "$src" cp mail:/var/log/stalwart/testbackup "$tmp/online"
+docker compose -p "$src" cp mail:/etc/mailnora/config.json "$tmp/config.json"
+docker compose -p "$src" cp mail:/var/log/mailnora/testbackup "$tmp/online"
 chmod -R a+rX "$tmp/online"
 python3 ops/snapshot.py restore-native "$tmp/online" --config "$tmp/config.json" --project "$native"
 docker compose -p "$native" start mail

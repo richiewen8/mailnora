@@ -20,7 +20,7 @@ function faviconLink(): HTMLLinkElement {
     link.rel = 'icon';
     document.head.appendChild(link);
   }
-  defaultFavicon ??= { href: link.getAttribute('href') ?? 'favicon.ico', type: link.getAttribute('type') };
+  defaultFavicon ??= { href: link.getAttribute('href') ?? 'logo.svg', type: link.getAttribute('type') };
   return link;
 }
 

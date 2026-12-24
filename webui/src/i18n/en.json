@@ -15,19 +15,19 @@
   },
   "bootstrap": {
     "complete": "Setup complete",
-    "configuredSuccessfully": "Stalwart has been configured successfully.",
+    "configuredSuccessfully": "Mailnora has been configured successfully.",
     "credentialsCreated": "Your administrator account has been created. Write these down now: the password will not be shown again.",
     "emptyForm": "Setup form is empty. The server did not return any bootstrap fields.",
     "failedToComplete": "Failed to complete setup.",
     "failedToLoad": "Failed to load bootstrap state.",
     "finishSetup": "Finish setup",
     "loadingSetup": "Loading setup...",
-    "nextStepBody": "restart Stalwart for the new configuration to take effect. Once restarted, sign in with the credentials above to continue administering your server.",
-    "nextStepBodyNoCredentials": "restart Stalwart for the new configuration to take effect. No administrator account was created because accounts come from the external directory. Once restarted, sign in with the recovery administrator set in STALWART_RECOVERY_ADMIN and assign an administrator role to a directory account.",
+    "nextStepBody": "restart Mailnora for the new configuration to take effect. Once restarted, sign in with the credentials above to continue administering your server.",
+    "nextStepBodyNoCredentials": "restart Mailnora for the new configuration to take effect. No administrator account was created because accounts come from the external directory. Once restarted, sign in with the recovery administrator set in STALWART_RECOVERY_ADMIN and assign an administrator role to a directory account.",
     "nextStepLabel": "Next step:",
     "noConfirm": "The server did not confirm the update.",
     "stepOf": "Step {{current}} of {{total}}",
-    "welcome": "Welcome to Stalwart",
+    "welcome": "Welcome to Mailnora",
     "welcomeSubtitle": "Let's get your server set up."
   },
   "booking": {
@@ -622,7 +622,7 @@
   },
   "logo": {
     "alt": "Logo",
-    "stalwartAlt": "Stalwart Logo"
+    "mailnoraAlt": "Mailnora Logo"
   },
   "logout": "Logout",
   "principal": {
@@ -634,7 +634,7 @@
     "typeToSearch": "Type a name or email address to search."
   },
   "version": {
-    "label": "Stalwart WebUI v{{version}}"
+    "label": "Mailnora WebUI v{{version}}"
   },
   "oauth": {
     "backToLogin": "Back to login",
@@ -1195,7 +1195,7 @@
   },
   "brand": {
     "preview": "Preview",
-    "poweredBy": "Powered by Stalwart",
+    "poweredBy": "Powered by Mailnora",
     "previewSignIn": "Sign in",
     "previewCredentials": "Enter your credentials to continue",
     "previewSignInButton": "Sign in",

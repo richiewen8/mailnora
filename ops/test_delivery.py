@@ -60,7 +60,7 @@ if __name__ == "__main__":
     elif "backup" in sys.argv:
         auth = state["username"] + ":" + state["secret"]
         update(auth, "DataRetention", {"update": {"singleton": {
-            "backupTarget": {"@type": "FileSystem", "path": "/var/log/stalwart/testbackup"},
+            "backupTarget": {"@type": "FileSystem", "path": "/var/log/mailnora/testbackup"},
             "backupVerify": "full",
         }}})
         update(auth, "Task", {"create": {"snapshot": {

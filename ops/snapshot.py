@@ -25,7 +25,7 @@ def container(project):
         raise ValueError("Expected exactly one mail container")
     info = json.loads(output("docker", "inspect", cid))[0]
     mounts = {m["Destination"]: m.get("Name") for m in info["Mounts"]}
-    for path, volume in (("/etc/stalwart", "config"), ("/var/lib/stalwart", "data")):
+    for path, volume in (("/etc/mailnora", "config"), ("/var/lib/mailnora", "data")):
         if mounts.get(path) != f"{project}_{volume}":
             raise ValueError(f"Unexpected volume at {path}")
     return info
@@ -50,16 +50,16 @@ def validate(path):
         for item in archive:
             parts = Path(item.name).parts
             if (".." in parts or not (item.isfile() or item.isdir()) or
-                    parts[:2] != ("etc", "stalwart") and parts[:3] != ("var", "lib", "stalwart")):
+                    parts[:2] != ("etc", "mailnora") and parts[:3] != ("var", "lib", "mailnora")):
                 raise ValueError(f"Unexpected archive entry {item.name!r}")
             if item.isfile() and item.size:
-                if item.name == "etc/stalwart/config.json":
+                if item.name == "etc/mailnora/config.json":
                     config = json.loads(archive.extractfile(item).read(1024 * 1024))
                     found_config = (config.get("@type") == "RocksDb" and
-                                    config.get("path", "").rstrip("/") == "/var/lib/stalwart")
-                elif item.name == "var/lib/stalwart/CURRENT":
+                                    config.get("path", "").rstrip("/") in ("/var/lib/mailnora", "/var/lib/stalwart"))
+                elif item.name == "var/lib/mailnora/CURRENT":
                     manifest = archive.extractfile(item).read(128).decode("ascii").strip()
-                elif re.fullmatch(r"var/lib/stalwart/MANIFEST-[0-9]+", item.name):
+                elif re.fullmatch(r"var/lib/mailnora/MANIFEST-[0-9]+", item.name):
                     manifests.add(parts[-1])
     if not found_config or manifest not in manifests:
         raise ValueError("Expected local RocksDB config, CURRENT and its manifest")
@@ -80,7 +80,7 @@ def backup(project, path):
                 state = json.loads(output("docker", "inspect", info["Id"]))[0]["State"]
                 if state["Status"] != "exited" or state["ExitCode"] != 0:
                     raise RuntimeError("Mail service did not shut down cleanly")
-                run(*helper(info, "ro"), "cd / && tar czf - etc/stalwart var/lib/stalwart",
+                run(*helper(info, "ro"), "cd / && tar czf - etc/mailnora var/lib/mailnora",
                     stdin=subprocess.DEVNULL, stdout=stream)
                 stream.flush()
                 os.fsync(stream.fileno())
@@ -110,7 +110,7 @@ def fresh_destination(project):
     run("docker", "compose", "-p", project, "create", "--no-build", "mail")
     info = container(project)
     run(*helper(info, "rw", "0:0"), """
-        for dir in /etc/stalwart /var/lib/stalwart; do
+        for dir in /etc/mailnora /var/lib/mailnora; do
             test -z "$(ls -A "$dir")"
             chown 2000:2000 "$dir"
             chmod 0750 "$dir"
@@ -125,10 +125,10 @@ def restore(project, path):
     with path.open("rb") as stream:
         run(*helper(info, "rw"), """
             cd /
-            test -z "$(ls -A etc/stalwart)"
-            test -z "$(ls -A var/lib/stalwart)"
+            test -z "$(ls -A etc/mailnora)"
+            test -z "$(ls -A var/lib/mailnora)"
             tar xzf - --no-same-owner --no-overwrite-dir
-            test -s etc/stalwart/config.json
+            test -s etc/mailnora/config.json
         """, stdin=stream)
     print("Restored to", project, "without starting the service")
 
@@ -140,15 +140,15 @@ def restore_native(project, path, config, key):
         raise ValueError("Provide a native backup directory and --config FILE")
     settings = json.loads(config.read_bytes())
     if (settings.get("@type") != "RocksDb" or
-            settings.get("path", "").rstrip("/") != "/var/lib/stalwart"):
+            settings.get("path", "").rstrip("/") not in ("/var/lib/mailnora", "/var/lib/stalwart")):
         raise ValueError("Only local RocksDB is supported")
-    args = ["--config", "/etc/stalwart/config.json", "--restore-backup", "/snapshot"]
+    args = ["--config", "/etc/mailnora/config.json", "--restore-backup", "/snapshot"]
     mounts = ["--mount", f"type=bind,src={source},dst=/snapshot,readonly"]
     if key:
         mounts += ["--mount", f"type=bind,src={key.resolve(strict=True)},dst=/key,readonly"]
         args += ["--backup-key-file", "/key"]
     info = fresh_destination(project)
-    run(*helper(info, "rw"), "umask 077; cat > /etc/stalwart/config.json",
+    run(*helper(info, "rw"), "umask 077; cat > /etc/mailnora/config.json",
         input=json.dumps(settings).encode())
     run("docker", "run", "--rm", "--network", "none", "--volumes-from", info["Id"],
         "--user", "2000:2000", *mounts, info["Image"], *args)
@@ -160,7 +160,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["backup", "verify", "restore", "restore-native"])
     parser.add_argument("path", type=Path)
-    parser.add_argument("--project", default="trustforge")
+    parser.add_argument("--project", default="mailnora")
     parser.add_argument("--config", type=Path, help="Saved config.json for native restore")
     parser.add_argument("--key", type=Path, help="Base64 key file for encrypted native backups")
     args = parser.parse_args()

@@ -4,27 +4,40 @@ set -Eeuo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 umask 077
 die() { echo "安装失败：$*" >&2; exit 1; }
-usage() { echo "sudo bash install-ubuntu.sh [mail.example.org] [--package /path/to/FILE.tar.gz]"; }
+usage() { echo "sudo bash install-ubuntu.sh [--migrate] [mail.example.org] [--package /path/to/FILE.tar.gz]"; }
 [[ ${1:-} != --help ]] || { usage; exit 0; }
 [[ $EUID == 0 ]] || die "请使用 sudo"
 source /etc/os-release
 [[ $ID == ubuntu && $VERSION_ID == 26.04 && $(uname -m) == x86_64 ]] || die "仅支持 Ubuntu 26.04 amd64"
 [[ -d /run/systemd/system ]] || die "需要运行中的 systemd"
-exec 9>/run/trustforge-mail-install.lock
+exec 9>/run/mailnora-install.lock
 flock -n 9 || die "另一个安装进程正在运行"
-app=/opt/trustforge-mail
-unit=/etc/systemd/system/trustforge-mail.service
-envfile=/etc/trustforge-mail/server.env
-config=/etc/stalwart/config.json
-data=/var/lib/stalwart
-marker=/run/trustforge-mail-bootstrap
+app=/opt/mailnora
+unit=/etc/systemd/system/mailnora.service
+envfile=/etc/default/mailnora
+config=/etc/mailnora/config.json
+data=/var/lib/mailnora
+marker=/run/mailnora-bootstrap
 host=
 package=
+migrate=0
+if [[ ${1:-} == --migrate ]]; then migrate=1; shift; fi
+source_env=$envfile
+if ((migrate)); then
+    source_env=/etc/trustforge-mail/server.env
+    [[ -f $source_env && -s /etc/stalwart/config.json && -s /var/lib/stalwart/CURRENT ]] || die "未找到完整的旧版配置和 RocksDB"
+    [[ ! -e $config && ! -e $envfile && ! -e $unit && ! -e $data ]] || die "已有 Mailnora 实例，请勿覆盖"
+    if systemctl is-active --quiet trustforge-mail || systemctl is-enabled --quiet trustforge-mail; then
+        die "请先备份并运行 systemctl disable --now trustforge-mail"
+    fi
+elif [[ ! -f $envfile && -f /etc/trustforge-mail/server.env ]]; then
+    die "检测到 TrustForge Mail，请按升级手册使用 --migrate"
+fi
 if [[ $# -gt 0 && $1 != --package ]]; then host=$1; shift; fi
 if [[ $# == 2 && $1 == --package ]]; then package=$(realpath -e "$2"); shift 2; fi
 [[ $# == 0 ]] || { usage; exit 2; }
-if [[ -f $envfile ]]; then
-    saved=$(sed -n 's/^STALWART_HOSTNAME=//p' "$envfile")
+if [[ -f $source_env ]]; then
+    saved=$(sed -nE 's/^(MAILNORA|STALWART)_HOSTNAME=//p' "$source_env")
     [[ -z $host || $host == "$saved" ]] || die "已配置 $saved，请勿通过升级修改域名"
     host=$saved
 fi
@@ -53,21 +66,21 @@ if ((${#missing[@]})); then
     apt-get update
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${missing[@]}"
 fi
-work=$(mktemp -d /var/tmp/trustforge-install.XXXXXXXX)
+work=$(mktemp -d /var/tmp/mailnora-install.XXXXXXXX)
 trap 'rm -rf -- "${work:?}"' EXIT
 cd "$work"
 download() { curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 --connect-timeout 15 --max-time 900 "$1" -o "$2"; }
-repo=https://github.com/richiewen8/trustforge-mail
+repo=https://github.com/richiewen8/mailnora
 if [[ -z $package ]]; then
-    download https://api.github.com/repos/richiewen8/trustforge-mail/releases/latest latest.json
+    download https://api.github.com/repos/richiewen8/mailnora/releases/latest latest.json
     version=$(python3 -c 'import json; print(json.load(open("latest.json"))["tag_name"])')
 else
-    version=$(basename "$package" | sed -E 's/^trustforge-mail-(v[0-9.]+)-linux-amd64\.tar\.gz$/\1/')
+    version=$(basename "$package" | sed -E 's/^mailnora-(v[0-9.]+)-linux-amd64\.tar\.gz$/\1/')
 fi
 [[ $version =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "无效发行版本"
-dir=trustforge-mail-$version-linux-amd64
+dir=mailnora-$version-linux-amd64
 file=$dir.tar.gz
-echo "准备安装 TrustForge Mail $version，主机 $host"
+echo "准备安装 Mailnora $version，主机 $host"
 if [[ -z $package ]]; then
     download "$repo/releases/download/$version/$file.sha256" "$file.sha256"
     download "$repo/releases/download/$version/$file" "$file"
@@ -78,28 +91,47 @@ fi
 read -r digest name < "$file.sha256"
 [[ $name == "$file" && $digest =~ ^[a-f0-9]{64}$ ]] || die "校验文件格式错误"
 printf '%s  %s\n' "$digest" "$file" | sha256sum --check -
-tar --no-same-owner -xzf "$file" "$dir"/{stalwart,webui.zip,mailcheck.py,trustforge-mail.service}
+tar --no-same-owner -xzf "$file" "$dir"/{mailnora,webui.zip,mailcheck.py,mailnora.service}
 python3 - "$dir/webui.zip" <<'PY'
 import sys, zipfile
 with zipfile.ZipFile(sys.argv[1]) as z:
     if not {"index.html", "stalwart-app.json"} <= set(z.namelist()) or z.testzip():
         raise SystemExit("WebUI 文件损坏")
 PY
-chmod 755 "$dir/stalwart"
-"$dir/stalwart" --version
-if ! id trustforge-mail >/dev/null 2>&1; then
-    useradd --system --user-group --home-dir "$data" --no-create-home --shell /usr/sbin/nologin trustforge-mail
+chmod 755 "$dir/mailnora"
+"$dir/mailnora" --version
+if ! id mailnora >/dev/null 2>&1; then
+    useradd --system --user-group --home-dir "$data" --no-create-home --shell /usr/sbin/nologin mailnora
 fi
-[[ $(id -u trustforge-mail) != 0 && $(id -gn trustforge-mail) == trustforge-mail ]] || die "服务账号冲突"
-for path in /opt /srv /srv/trustforge "$app" /etc/trustforge-mail; do
+[[ $(id -u mailnora) != 0 && $(id -gn mailnora) == mailnora ]] || die "服务账号冲突"
+for path in /opt /srv /srv/mailnora "$app" /etc/default; do
     if [[ ! -d $path ]]; then install -d -m 0755 "$path"; fi
 done
-for path in /etc/stalwart "$data" /var/log/stalwart /srv/trustforge/online; do
-    if [[ ! -d $path ]]; then install -d -o trustforge-mail -g trustforge-mail -m 0700 "$path"; fi
-    runuser -u trustforge-mail -- test -w "$path" || die "服务账号无法写入 $path"
+for path in /etc/mailnora "$data" /var/log/mailnora /srv/mailnora/online; do
+    if [[ ! -d $path ]]; then install -d -o mailnora -g mailnora -m 0700 "$path"; fi
+    runuser -u mailnora -- test -w "$path" || die "服务账号无法写入 $path"
 done
-if [[ ! -f $envfile ]]; then
-    printf 'STALWART_HOSTNAME=%s\nSTALWART_RECOVERY_MODE_BIND=127.0.0.1\n' "$host" > "$envfile"
+if ((migrate)); then
+    python3 - /etc/stalwart/config.json "$work/config.json" <<'PY'
+import json, sys
+from pathlib import Path
+config = json.loads(Path(sys.argv[1]).read_text())
+if config.get("@type") != "RocksDb" or config.get("path", "").rstrip("/") != "/var/lib/stalwart":
+    raise SystemExit("仅支持旧版默认本地 RocksDB 路径")
+config["path"] = "/var/lib/mailnora/"
+Path(sys.argv[2]).write_text(json.dumps(config))
+PY
+    cp -a --reflink=auto /var/lib/stalwart/. "$data/"
+    chown -R mailnora:mailnora "$data"
+    install -o mailnora -g mailnora -m 0600 "$work/config.json" "$config"
+    sed -E 's/^STALWART_(HOSTNAME|RECOVERY_MODE_BIND)=/MAILNORA_\1=/' "$source_env" > "$envfile"
+    # Keep the persisted log and backup paths private to the new service.
+    install -d -m 0755 "$unit.d"
+    printf '%s\n' '[Service]' 'BindPaths=/var/log/mailnora:/var/log/stalwart' \
+        'BindPaths=/srv/mailnora/online:/srv/trustforge/online' > "$unit.d/legacy.conf"
+    bootstrap=0
+elif [[ ! -f $envfile ]]; then
+    printf 'MAILNORA_HOSTNAME=%s\nMAILNORA_RECOVERY_MODE_BIND=127.0.0.1\n' "$host" > "$envfile"
 fi
 if ((bootstrap)); then
     touch "$marker"
@@ -108,49 +140,49 @@ else
     touch "$app/.initialized"
 fi
 changed=0
-for item in stalwart webui.zip mailcheck.py trustforge-mail.service; do
+for item in mailnora webui.zip mailcheck.py mailnora.service; do
     target=$app/$item
-    if [[ $item == trustforge-mail.service ]]; then target=$unit; fi
+    if [[ $item == mailnora.service ]]; then target=$unit; fi
     if ! cmp -s "$dir/$item" "$target"; then changed=1; fi
 done
 active=0
-if systemctl is-active --quiet trustforge-mail; then active=1; fi
+if systemctl is-active --quiet mailnora; then active=1; fi
 rollback() {
     trap - ERR
     set +e
-    systemctl stop trustforge-mail
-    if [[ -e previous/app/stalwart ]]; then
+    systemctl stop mailnora
+    if [[ -e previous/app/mailnora ]]; then
         cp -a previous/app/. "$app/"
-        cp -a previous/trustforge-mail.service "$unit"
+        cp -a previous/mailnora.service "$unit"
         systemctl daemon-reload
-        if ((active)); then systemctl start trustforge-mail; fi
+        if ((active)); then systemctl start mailnora; fi
         echo "已尝试恢复原程序和服务单元，请核对运行状态。数据库未回滚。" >&2
     fi
-    die "请检查 journalctl -u trustforge-mail"
+    die "请检查 journalctl -u mailnora"
 }
 if ((changed)); then
-    if [[ -f $app/stalwart && -f $unit ]]; then
+    if [[ -f $app/mailnora && -f $unit ]]; then
         mkdir previous
         cp -a "$app" previous/app
         cp -a "$unit" previous/
     fi
-    if ((active)); then systemctl stop trustforge-mail; fi
+    if ((active)); then systemctl stop mailnora; fi
     trap rollback ERR
-    install -m 0755 "$dir/stalwart" "$app/"
+    install -m 0755 "$dir/mailnora" "$app/"
     install -m 0644 "$dir"/{webui.zip,mailcheck.py} "$app/"
-    install -m 0644 "$dir/trustforge-mail.service" "$unit"
+    install -m 0644 "$dir/mailnora.service" "$unit"
 fi
 systemd-analyze verify "$unit"
 systemctl daemon-reload
-systemctl enable --now trustforge-mail
-systemctl is-active --quiet trustforge-mail
+systemctl enable --now mailnora
+systemctl is-active --quiet mailnora
 if ((bootstrap)); then
     curl --noproxy '*' -fsS --retry 5 --retry-connrefused --max-time 10 http://127.0.0.1:8080/admin/ -o /dev/null
 fi
 trap - ERR
 printf '%s\n' "$version" > "$app/.release"
-echo "TrustForge Mail $version 已启动并设置开机启动。"
+echo "Mailnora $version 已启动并设置开机启动。"
 if ((bootstrap)); then
-    echo "在本机运行 sudo journalctl -u trustforge-mail -b 获取临时管理员密码。"
+    echo "在本机运行 sudo journalctl -u mailnora -b 获取临时管理员密码。"
     echo "使用 SSH 隧道访问 http://127.0.0.1:8080/admin/ 完成初始化，再按手册重启。"
 fi

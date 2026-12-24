@@ -91,7 +91,7 @@ function Footer({
           ))}
         </p>
       )}
-      {!model.hidePoweredBy && <p>{t('brand.poweredBy', 'Powered by Stalwart')}</p>}
+      {!model.hidePoweredBy && <p>{t('brand.poweredBy', 'Powered by Mailnora')}</p>}
     </div>
   );
 }

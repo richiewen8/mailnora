@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       MAIL_HOSTNAME: mail.example.test
-      BACKUP_DIR: /tmp/trustforge-backups
+      BACKUP_DIR: /tmp/mailnora-backups
     steps:
       - uses: actions/checkout@v6
       - run: docker compose -f compose.yaml -f compose.public.yaml -f compose.backup.yaml config --quiet
@@ -29,5 +29,5 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v6
-      - run: docker build -t trustforge-mail:local .
+      - run: docker build -t mailnora:local .
       - run: bash ops/test_delivery.sh

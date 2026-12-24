@@ -1,6 +1,6 @@
 {
-  "client_name": "Stalwart Web Interface",
-  "client_uri": "https://stalw.art",
+  "client_name": "Mailnora Web Interface",
+  "client_uri": "https://github.com/richiewen8/mailnora",
   "logo_uri": "logo.svg",
   "redirect_uris": ["oauth/callback"],
   "post_logout_redirect_uris": ["login"],

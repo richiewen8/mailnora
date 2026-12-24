@@ -16,7 +16,7 @@ def check(host, mailbox, password, timeout, context, existing_id=None):
     message["From"] = message["To"] = mailbox
     message["Date"] = formatdate(localtime=True)
     message["Message-ID"] = existing_id or make_msgid(domain=mailbox.rsplit("@", 1)[1])
-    message["Subject"] = "TrustForge delivery check"
+    message["Subject"] = "Mailnora delivery check"
     message.set_content("Automated mailbox delivery check. Safe to delete.")
     with imaplib.IMAP4_SSL(host, 993, ssl_context=context, timeout=15) as inbox:
         inbox.login(mailbox, password)

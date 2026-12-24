@@ -79,7 +79,7 @@ export function TopBar() {
           </Link>
         </TooltipTrigger>
         <TooltipContent side="bottom">
-          {t('version.label', 'Stalwart WebUI v{{version}}', { version: __APP_VERSION__ })}
+          {t('version.label', 'Mailnora WebUI v{{version}}', { version: __APP_VERSION__ })}
         </TooltipContent>
       </Tooltip>
 

@@ -76,7 +76,7 @@ export function SuccessScreen({
                   'bootstrap.credentialsCreated',
                   'Your administrator account has been created. Write these down now: the password will not be shown again.',
                 )
-              : t('bootstrap.configuredSuccessfully', 'Stalwart has been configured successfully.')}
+              : t('bootstrap.configuredSuccessfully', 'Mailnora has been configured successfully.')}
           </p>
         </div>
       </div>
@@ -107,11 +107,11 @@ export function SuccessScreen({
           {hasCredentials
             ? t(
                 'bootstrap.nextStepBody',
-                'restart Stalwart for the new configuration to take effect. Once restarted, sign in with the credentials above to continue administering your server.',
+                'restart Mailnora for the new configuration to take effect. Once restarted, sign in with the credentials above to continue administering your server.',
               )
             : t(
                 'bootstrap.nextStepBodyNoCredentials',
-                'restart Stalwart for the new configuration to take effect. No administrator account was created because accounts come from the external directory. Once restarted, sign in with the recovery administrator set in STALWART_RECOVERY_ADMIN and assign an administrator role to a directory account.',
+                'restart Mailnora for the new configuration to take effect. No administrator account was created because accounts come from the external directory. Once restarted, sign in with the recovery administrator set in STALWART_RECOVERY_ADMIN and assign an administrator role to a directory account.',
               )}
         </p>
       </div>

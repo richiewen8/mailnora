@@ -1,7 +1,7 @@
-name: trustforge
+name: mailnora
 services:
   mail:
-    image: ${MAIL_IMAGE:-trustforge-mail:local}
+    image: ${MAIL_IMAGE:-mailnora:local}
     build: .
     hostname: ${MAIL_HOSTNAME:?Set MAIL_HOSTNAME to the mail server FQDN}
     restart: unless-stopped
@@ -9,9 +9,9 @@ services:
     ports:
       - "127.0.0.1:${ADMIN_PORT:-8080}:8080"
     volumes:
-      - config:/etc/stalwart
-      - data:/var/lib/stalwart
-      - logs:/var/log/stalwart
+      - config:/etc/mailnora
+      - data:/var/lib/mailnora
+      - logs:/var/log/mailnora
     logging:
       driver: local
       options:

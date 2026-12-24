@@ -23,18 +23,42 @@ wait_guest() {
 }
 wait_guest
 guest 'cloud-init status --wait; cat /etc/os-release | head -2'
+if [[ -d /legacy ]]; then
+    copy /legacy/install-ubuntu.sh /legacy/*.tar.gz /legacy/*.sha256 /ops/test_delivery.py /ops/mailcheck.py
+    guest 'sudo bash install-ubuntu.sh mail.example.test --package *.tar.gz'
+    guest 'sudo bash -se' <<'LEGACY'
+password=$(journalctl -u trustforge-mail -b -o cat | awk '/password: / {p=$NF} END {print p}')
+printf '{"bootstrap":"%s"}' "$password" | python3 test_delivery.py >/root/mail-state
+rm /run/trustforge-mail-bootstrap
+systemctl restart trustforge-mail
+python3 test_delivery.py </root/mail-state >/root/sent
+systemctl disable --now trustforge-mail
+sha256sum /etc/stalwart/config.json >/root/old.sha
+LEGACY
+    copy /ops/install-ubuntu.sh /candidate/mailnora-*.tar.gz /candidate/mailnora-*.sha256
+    guest 'sudo bash -se' <<'CHECK'
+bash install-ubuntu.sh --migrate --package mailnora-*.tar.gz
+sha256sum -c /root/old.sha
+systemctl is-active mailnora
+python3 test_delivery.py </root/sent >/dev/null
+curl -fsS http://127.0.0.1:8080/admin/ | grep -qi Mailnora
+echo "Migration and existing mailbox passed"
+CHECK
+    exit 0
+fi
 copy /ops/install-ubuntu.sh
-guest 'sudo bash install-ubuntu.sh mail.example.test'
 if [[ -d /candidate ]]; then
     copy /candidate/*.tar.gz /candidate/*.sha256
-    guest 'sudo bash install-ubuntu.sh --package *.tar.gz'
+    guest 'sudo bash install-ubuntu.sh mail.example.test --package *.tar.gz'
+else
+    guest 'sudo bash install-ubuntu.sh mail.example.test'
 fi
 guest 'sudo bash -se' <<'CHECK'
-systemctl is-enabled trustforge-mail
-systemctl is-active trustforge-mail
-curl -fsS http://127.0.0.1:8080/admin/ | grep -qi '<html'
+systemctl is-enabled mailnora
+systemctl is-active mailnora
+curl -fsS http://127.0.0.1:8080/admin/ | grep -qi Mailnora
 ss -ltn | grep '127.0.0.1:8080'
-before=$(systemctl show trustforge-mail -p MainPID)
+before=$(systemctl show mailnora -p MainPID)
 if compgen -G '*.tar.gz' >/dev/null; then
     bash install-ubuntu.sh --package *.tar.gz
     sed -i 's/^[0-9a-f]*/bad/' *.sha256
@@ -42,17 +66,17 @@ if compgen -G '*.tar.gz' >/dev/null; then
 else
     bash install-ubuntu.sh
 fi
-test "$before" = "$(systemctl show trustforge-mail -p MainPID)"
+test "$before" = "$(systemctl show mailnora -p MainPID)"
 echo "Reinstall preserved the running service"
 CHECK
 copy /ops/test_delivery.py /ops/mailcheck.py
 guest 'sudo bash -se' <<'CHECK'
-password=$(journalctl -u trustforge-mail -b -o cat | awk '/password: / {p=$NF} END {print p}')
+password=$(journalctl -u mailnora -b -o cat | awk '/password: / {p=$NF} END {print p}')
 printf '{"bootstrap":"%s"}' "$password" | python3 test_delivery.py > /root/mail-state
-rm /run/trustforge-mail-bootstrap
-systemctl restart trustforge-mail
+rm /run/mailnora-bootstrap
+systemctl restart mailnora
 python3 test_delivery.py </root/mail-state >/root/sent
-sha256sum /etc/stalwart/config.json >/root/config.sha
+sha256sum /etc/mailnora/config.json >/root/config.sha
 echo "Delivery passed"
 CHECK
 guest 'sudo reboot' || true
@@ -60,10 +84,10 @@ sleep 8
 wait_guest
 guest 'sudo bash -se' <<'CHECK'
 for _ in {1..90}; do
-    if systemctl is-active --quiet trustforge-mail; then break; fi
+    if systemctl is-active --quiet mailnora; then break; fi
     sleep 2
 done
-systemctl is-active trustforge-mail
+systemctl is-active mailnora
 sha256sum -c /root/config.sha
 if compgen -G '*.tar.gz' >/dev/null; then
     sha256sum *.tar.gz > "$(echo *.tar.gz).sha256"
