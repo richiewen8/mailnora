@@ -23,6 +23,7 @@ pub struct Storage {
     pub memory: InMemoryStore,
     pub coordinator: Coordinator,
     pub directory: Option<Arc<Directory>>,
+    pub portal: Option<Arc<crate::auth::portal::Portal>>,
     pub directories: IdMap<Directory>,
 }
 
@@ -47,6 +48,7 @@ impl Storage {
             coordinator: Coordinator::build(bp, &memory).await.unwrap_or_default(),
             memory,
             directory: directory.default_directory,
+            portal: crate::auth::portal::Portal::load().await,
             directories: directory.directories,
         }
     }

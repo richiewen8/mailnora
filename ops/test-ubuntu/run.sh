@@ -34,11 +34,11 @@ password=$(journalctl -u "$service" -b -o cat | awk '/password: / {p=$NF} END {p
 printf '{"bootstrap":"%s"}' "$password" | python3 test_delivery.py >/root/mail-state
 rm "/run/$service-bootstrap"
 systemctl restart "$service"
-python3 test_delivery.py </root/mail-state >/root/sent
+python3 test_delivery.py legacy </root/mail-state >/root/sent
 systemctl disable --now "$service"
 sha256sum "$config" >/root/old.sha
 LEGACY
-    copy /ops/install-ubuntu.sh /candidate/mailnora-*.tar.gz /candidate/mailnora-*.sha256
+    copy /ops/install-ubuntu.sh /candidate/mailnora-*.tar.gz /candidate/mailnora-*.tar.gz.sha256
     guest 'sudo bash -se' <<'CHECK'
 bash install-ubuntu.sh --migrate --package mailnora-*.tar.gz
 sha256sum -c /root/old.sha
@@ -51,8 +51,23 @@ CHECK
 fi
 copy /ops/install-ubuntu.sh
 if [[ -d /candidate ]]; then
-    copy /candidate/*.tar.gz /candidate/*.sha256
-    guest 'sudo bash install-ubuntu.sh mail.example.test --package *.tar.gz'
+    copy /candidate/*-offline.tar /candidate/*-offline.tar.sha256
+    guest 'bash -se' <<'KIT'
+sha256sum -c *-offline.tar.sha256
+tar -xf *-offline.tar
+if sudo bash install-ubuntu.sh --offline mail.example.test; then exit 1; fi
+kit=$(echo ./*-offline)
+pkg=$(echo "$kit"/*.tar.gz)
+ln "$pkg" "$kit/mailnora-v0.0.0-linux-amd64.tar.gz"
+if sudo bash "$kit/install-ubuntu.sh" --offline mail.example.test; then exit 1; fi
+unlink "$kit/mailnora-v0.0.0-linux-amd64.tar.gz"
+mv "$pkg.sha256" "$pkg.check"
+if sudo bash "$kit/install-ubuntu.sh" --package "$pkg" mail.example.test; then exit 1; fi
+mv "$pkg.check" "$pkg.sha256"
+sudo bash "$kit/install-ubuntu.sh" --offline mail.example.test
+cp ./*-offline/*.tar.gz ./*-offline/*.tar.gz.sha256 .
+cp ./*-offline/install-ubuntu.sh .
+KIT
 else
     guest 'sudo bash install-ubuntu.sh mail.example.test'
 fi
@@ -64,7 +79,7 @@ ss -ltn | grep '127.0.0.1:8080'
 before=$(systemctl show mailnora -p MainPID)
 if compgen -G '*.tar.gz' >/dev/null; then
     bash install-ubuntu.sh --package *.tar.gz
-    sed -i 's/^[0-9a-f]*/bad/' *.sha256
+    sed -i 's/^[0-9a-f]*/bad/' *.tar.gz.sha256
     if bash install-ubuntu.sh --package *.tar.gz; then exit 1; fi
 else
     bash install-ubuntu.sh
@@ -100,3 +115,11 @@ fi
 python3 test_delivery.py </root/sent >/dev/null
 echo "Ubuntu systemd reboot and mailbox persistence passed"
 CHECK
+
+if [[ -f /ops/test-ubuntu/portal.py && -d /candidate ]]; then
+    copy /ops/test-ubuntu/portal.py
+    guest 'sudo env MAILNORA_DISPOSABLE_TEST=1 python3 portal.py' || {
+        guest 'sudo journalctl -u mailnora -n 80 -o cat | grep -Ei "portal SSO|failed|error|panic" | grep -viE "password|secret|token" | tail -15'
+        exit 1
+    }
+fi

@@ -36,6 +36,7 @@ pub mod link_token;
 pub mod oauth;
 pub mod passkey;
 pub mod permissions;
+pub mod portal;
 pub mod rate_limit;
 pub mod sasl;
 

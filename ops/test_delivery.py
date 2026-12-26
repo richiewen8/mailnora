@@ -1,6 +1,8 @@
 """Inside the private network namespace of an ephemeral server only."""
 import base64
+import gzip
 import json
+import re
 import ssl
 import sys
 import time
@@ -68,6 +70,11 @@ if __name__ == "__main__":
         }}})
     else:
         request("/healthz/ready")
+        if "legacy" not in sys.argv:
+            login = gzip.decompress(request("/login"))
+            assets = set(re.findall(rb'/ui-[0-9a-f]{12}[.](?:js|css)', login))
+            if len(assets) != 2 or any(not request(asset.decode()) for asset in assets):
+                raise RuntimeError("Local login assets missing")
         # The test namespace has only loopback and a fresh self-signed certificate.
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         context.check_hostname = False

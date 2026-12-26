@@ -171,11 +171,27 @@ function getRedirectUri(): string {
   return `${window.location.origin}${basePath}/oauth/callback`;
 }
 
-export async function startAuthFlow(username: string, returnUrl?: string | null): Promise<void> {
-  const discovery = await discover(username);
-  const { authorization_endpoint, token_endpoint, end_session_endpoint } = discovery;
+export interface Portal extends DiscoveryResponse {
+  issuer: string;
+  client_id: string;
+}
 
-  const clientId = resolveOAuthClientId(discovery.client_id_metadata_document_supported === true);
+export async function getPortal(signal: AbortSignal): Promise<Portal | null> {
+  const response = await fetch(`${getApiBaseUrl()}/api/sso`, { signal, cache: 'no-store', redirect: 'error' });
+  if (!response.ok) return null;
+  const data: Portal | null = await response.json();
+  if (!data) return null;
+  if (window.location.protocol !== 'https:' || !data.client_id ||
+      ![data.issuer, data.authorization_endpoint, data.token_endpoint].every(url => new URL(url).protocol === 'https:')) {
+    throw new Error('Single sign-on requires HTTPS');
+  }
+  return data;
+}
+
+export async function startAuthFlow(username: string, returnUrl?: string | null, portal?: Portal): Promise<void> {
+  const discovery = portal ?? await discover(username);
+  const { authorization_endpoint, token_endpoint, end_session_endpoint } = discovery;
+  const clientId = portal?.client_id ?? resolveOAuthClientId(discovery.client_id_metadata_document_supported === true);
   if (!clientId) {
     throw new Error(
       i18n.t(
@@ -204,7 +220,9 @@ export async function startAuthFlow(username: string, returnUrl?: string | null)
   sessionStorage.setItem(`${SESSION_PREFIX}state`, state);
   sessionStorage.setItem(`${SESSION_PREFIX}return_url`, safeReturnUrl);
   sessionStorage.setItem(`${SESSION_PREFIX}client_id`, clientId);
-  const resource = selectResource(getApiBaseUrl(), discovery);
+  if (portal) sessionStorage.setItem(`${SESSION_PREFIX}issuer`, portal.issuer);
+  else sessionStorage.removeItem(`${SESSION_PREFIX}issuer`);
+  const resource = portal ? null : selectResource(getApiBaseUrl(), discovery);
   if (resource) {
     sessionStorage.setItem(`${SESSION_PREFIX}resource`, resource);
   } else {
@@ -223,10 +241,10 @@ export async function startAuthFlow(username: string, returnUrl?: string | null)
     code_challenge: codeChallenge,
     code_challenge_method: codeChallengeMethod,
     state,
-    login_hint: username,
+    ...(username ? { login_hint: username } : {}),
   });
 
-  const scope = selectScopes(discovery);
+  const scope = portal ? 'openid profile email' : selectScopes(discovery);
   if (scope) {
     params.set('scope', scope);
   }
@@ -239,6 +257,7 @@ export async function startAuthFlow(username: string, returnUrl?: string | null)
 
 export function getStoredOAuthData() {
   return {
+    issuer: sessionStorage.getItem(`${SESSION_PREFIX}issuer`),
     codeVerifier: sessionStorage.getItem(`${SESSION_PREFIX}code_verifier`),
     tokenEndpoint: sessionStorage.getItem(`${SESSION_PREFIX}token_endpoint`),
     state: sessionStorage.getItem(`${SESSION_PREFIX}state`),
@@ -250,6 +269,7 @@ export function getStoredOAuthData() {
 }
 
 export function clearStoredOAuthData(): void {
+  sessionStorage.removeItem(`${SESSION_PREFIX}issuer`);
   sessionStorage.removeItem(`${SESSION_PREFIX}code_verifier`);
   sessionStorage.removeItem(`${SESSION_PREFIX}token_endpoint`);
   sessionStorage.removeItem(`${SESSION_PREFIX}state`);

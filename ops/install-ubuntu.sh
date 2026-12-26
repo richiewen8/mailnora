@@ -4,7 +4,7 @@ set -Eeuo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 umask 077
 die() { echo "安装失败：$*" >&2; exit 1; }
-usage() { echo "sudo bash install-ubuntu.sh [--migrate] [mail.example.org] [--package /path/to/FILE.tar.gz]"; }
+usage() { echo "sudo bash install-ubuntu.sh [--migrate] [mail.example.org] [--offline | --package /path/to/FILE.tar.gz]"; }
 [[ ${1:-} != --help ]] || { usage; exit 0; }
 [[ $EUID == 0 ]] || die "请使用 sudo"
 source /etc/os-release
@@ -52,15 +52,40 @@ if ((migrate)); then
 elif [[ -n ${previous_service:-} ]]; then
     die "检测到旧版邮件服务，请按升级手册使用 --migrate"
 fi
-if [[ $# -gt 0 && $1 != --package ]]; then host=$1; shift; fi
-if [[ $# == 2 && $1 == --package ]]; then package=$(realpath -e "$2"); shift 2; fi
-[[ $# == 0 ]] || { usage; exit 2; }
+offline=0
+while (($#)); do
+    case "$1" in
+        --offline) offline=1 ;;
+        --package)
+            [[ $# -ge 2 && -z $package && -f $2 ]] || die "请指定唯一的本地安装包"
+            package=$(realpath -e -- "$2")
+            offline=1
+            shift ;;
+        -*) usage; exit 2 ;;
+        *) [[ -z $host ]] || { usage; exit 2; }; host=$1 ;;
+    esac
+    shift
+done
+if ((offline)); then
+    if [[ -z $package ]]; then
+        script_dir=$(dirname "$(realpath -e -- "$0")")
+        shopt -s nullglob
+        packages=("$script_dir"/mailnora-v*-linux-amd64.tar.gz)
+        shopt -u nullglob
+        ((${#packages[@]} == 1)) || die "脚本目录须有且仅有一个安装包，也可用 --package 指定文件"
+        package=${packages[0]}
+    fi
+    [[ -f $package && -f $package.sha256 ]] || die "缺少本地安装包或同名 .sha256 文件"
+    echo "离线安装，使用 $package"
+fi
 if [[ -f $source_env ]]; then
     saved=$(sed -nE 's/^[A-Z]+_HOSTNAME=//p' "$source_env")
     [[ -z $host || $host == "$saved" ]] || die "已配置 $saved，请勿通过升级修改域名"
     host=$saved
 fi
-host=${host:-$(hostname -f || true)}
+if [[ -z $host ]]; then
+    if ((offline)); then host=$(hostname); else host=$(hostname -f || true); fi
+fi
 label='[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?'
 [[ ${#host} -le 253 && $host =~ ^($label\.)+$label$ && ! $host =~ ^[0-9.]+$ ]] || die "请指定完整域名，如 mail.example.org"
 bootstrap=0
@@ -76,12 +101,15 @@ if [[ -d $app && ! -f $app/.release && ! -f $unit ]]; then
     die "已有未识别的安装目录 $app"
 fi
 missing=()
-for dep in ca-certificates curl python3 libstdc++6; do
+deps=(python3 libstdc++6)
+if ((!offline)); then deps+=(ca-certificates curl); fi
+for dep in "${deps[@]}"; do
     if ! dpkg-query -W -f='${Status}' "$dep" 2>/dev/null | grep -qx 'install ok installed'; then
         missing+=("$dep")
     fi
 done
 if ((${#missing[@]})); then
+    if ((offline)); then die "请从内网软件源或安装介质预装以下依赖：${missing[*]}"; fi
     apt-get update
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${missing[@]}"
 fi
@@ -201,7 +229,23 @@ systemctl daemon-reload
 systemctl enable --now mailnora
 systemctl is-active --quiet mailnora
 if ((bootstrap)); then
-    curl --noproxy '*' -fsS --retry 5 --retry-connrefused --max-time 10 http://127.0.0.1:8080/admin/ -o /dev/null
+    python3 - <<'PY'
+import http.client, time
+for attempt in range(6):
+    conn = http.client.HTTPConnection("127.0.0.1", 8080, timeout=10)
+    try:
+        conn.request("GET", "/admin/")
+        response = conn.getresponse()
+        if response.status == 200 and response.read(1):
+            break
+    except (OSError, http.client.HTTPException):
+        pass
+    finally:
+        conn.close()
+    time.sleep(1)
+else:
+    raise SystemExit("本机管理界面检查失败")
+PY
 fi
 trap - ERR
 printf '%s\n' "$version" > "$app/.release"

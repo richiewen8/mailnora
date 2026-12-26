@@ -140,6 +140,14 @@ impl ManagementApi for Server {
                         .with_text_body(reply.body),
                 )
             }
+            "sso" if req.method() == Method::GET && path.len() == 1 => {
+                self.is_http_anonymous_request_allowed(session.remote_ip).await?;
+                let metadata = self.portal().map(|portal| portal.public_metadata());
+                Ok(HttpResponse::new(StatusCode::OK)
+                    .with_content_type("application/json; charset=utf-8")
+                    .with_text_body(serde_json::json!(metadata).to_string())
+                    .with_no_store())
+            }
             "discover" => {
                 if let Some(email) = path.get(1).copied() {
                     self.is_http_anonymous_request_allowed(session.remote_ip)

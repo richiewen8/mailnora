@@ -4,6 +4,8 @@ Mailnora 包含邮件服务端和 WebUI，按 AGPL-3.0-only 分发。上游版�
 
 ## 单机企业部署
 
+**内网部署**请下载 [Ubuntu 26.04 离线安装包](https://github.com/richiewen8/mailnora/releases/download/v1.1.1/mailnora-v1.1.1-ubuntu-26.04-amd64-offline.tar) 和[校验文件](https://github.com/richiewen8/mailnora/releases/download/v1.1.1/mailnora-v1.1.1-ubuntu-26.04-amd64-offline.tar.sha256)，按[离线安装步骤](ops/physical-host.md#内网离线一键安装)操作。已有标准安装包可用 `--package` 指定文件路径。
+
 Ubuntu 26.04 amd64 物理机可使用[一键安装脚本](ops/install-ubuntu.sh)。将下面的示例主机名改成实际邮件服务器的完整域名，先在防火墙限制公网访问。脚本自动选取 GitHub 最新正式版、核验 SHA-256、配置并启动 systemd。首次启动后请按[安装与初始化步骤](ops/physical-host.md)完成邮箱域和管理员设置。
 
 ```bash
@@ -15,6 +17,10 @@ curl -fsSL https://github.com/richiewen8/mailnora/releases/latest/download/insta
 直接在 Debian 13 x86-64 服务器安装可参考[物理机部署与恢复手册](ops/physical-host.md)。从 [GitHub Releases](https://github.com/richiewen8/mailnora/releases) 下载服务端、WebUI 和 systemd 服务文件的整合包。
 
 请先阅读[部署、邮件验收和灾难恢复手册](ops/README.md)。仓库根目录的 Dockerfile 同时构建后端和 WebUI。默认 Compose 配置仅在本机提供管理入口。完成初始化、备份演练和域名配置后再启用公网端口。
+
+## 统一登录
+
+可按[统一登录配置手册](ops/physical-host.md#可选的统一登录和独立登录)接入企业 Keycloak。发行者、客户端 ID 和账号绑定由部署方配置。启用后默认使用 OIDC，保留 `/account/login?local=1` 和 `/admin/login?local=1` 独立入口。未配置时仅使用原有登录流程。
 
 ## 从源码运行
 

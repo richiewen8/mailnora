@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-SEL
  */
 
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowRight, Loader2 } from 'lucide-react';
@@ -13,7 +13,7 @@ import Logo from '@/components/common/Logo';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { startAuthFlow } from '@/services/auth/oauth';
+import { getPortal, type Portal, startAuthFlow } from '@/services/auth/oauth';
 import { errorMessage } from '@/lib/jmapErrors';
 import { LOGIN_HINT_PARAM, parseLoginHint } from '@/lib/loginHint';
 import { useAuthStore } from '@/stores/authStore';
@@ -31,16 +31,38 @@ export default function LoginPage() {
 
   useDocumentTitle(t('login.title', 'Sign in'));
 
+  const local = searchParams.get('local') === '1';
+  const [portal, setPortal] = useState<Portal | null>(null);
+  const [checking, setChecking] = useState(!local);
+
+  useEffect(() => {
+    if (local) return;
+    const controller = new AbortController();
+    const signal = controller.signal;
+    void getPortal(signal).then(async provider => {
+      if (signal.aborted || !provider) return;
+      setPortal(provider);
+      // A direct login link (including logout) offers both choices without
+      // immediately signing the user back in to an existing SSO session.
+      if (originalPath && !sessionExpired) await startAuthFlow('', originalPath, provider);
+    }).catch(() => {
+      if (!signal.aborted) setError(t('login.unavailable', 'Single sign-on unavailable. Try local sign-in.'));
+    }).finally(() => {
+      if (!signal.aborted) setChecking(false);
+    });
+    return () => controller.abort();
+  }, [local, originalPath, sessionExpired, t]);
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     const trimmed = username.trim();
-    if (!trimmed) return;
+    if (!trimmed && (!portal || local)) return;
 
     setError(null);
     setLoading(true);
 
     try {
-      await startAuthFlow(trimmed, originalPath);
+      await startAuthFlow(local || !portal ? trimmed : '', originalPath, local ? undefined : portal ?? undefined);
     } catch (err) {
       setError(errorMessage(err, t('login.error', 'An unexpected error occurred')));
       setLoading(false);
@@ -61,10 +83,12 @@ export default function LoginPage() {
         <form onSubmit={handleSubmit} className="mt-8 space-y-5">
           <div className="space-y-1.5 text-center">
             <h1 className="page-title">{t('login.title', 'Sign in')}</h1>
-            <p className="text-sm text-muted-foreground">{t('login.prompt', 'Enter your account name to continue')}</p>
+            <p className="text-sm text-muted-foreground">
+              {portal && !local ? t('login.ssoPrompt', 'Use your organization account') : t('login.prompt', 'Enter your account name to continue')}
+            </p>
           </div>
 
-          <Input
+          {(!portal || local) && !checking && <Input
             id="username"
             type="text"
             autoComplete="username"
@@ -75,7 +99,7 @@ export default function LoginPage() {
             disabled={loading}
             aria-label={t('login.prompt', 'Enter your account name to continue')}
             className="h-11 rounded-full px-5"
-          />
+          />}
 
           {error && (
             <p className="rounded-xl bg-destructive-soft px-4 py-3 text-sm text-destructive" role="alert">
@@ -88,16 +112,23 @@ export default function LoginPage() {
             </p>
           )}
 
-          <Button type="submit" size="lg" className="w-full" autoFocus={!!hint} disabled={loading || !username.trim()}>
-            {loading ? (
+          <Button type="submit" size="lg" className="w-full" autoFocus={!!hint} disabled={checking || loading || ((!portal || local) && !username.trim())}>
+            {loading || checking ? (
               <Loader2 className="animate-spin" />
             ) : (
               <>
-                {t('login.continue', 'Continue')}
+                {portal && !local ? t('login.sso', 'Single sign-on') : t('login.continue', 'Continue')}
                 <ArrowRight />
               </>
             )}
           </Button>
+          {(portal || checking || error || local) && (
+            <Button asChild variant="outline" className="w-full">
+              <a href={local ? '?local=0' : '?local=1'}>
+                {local ? t('login.back', 'Back to sign-in') : t('login.local', 'Local sign-in')}
+              </a>
+            </Button>
+          )}
         </form>
       </div>
     </div>

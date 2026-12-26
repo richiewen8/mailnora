@@ -2,7 +2,7 @@
 # Package the server and UI from a locally built release image.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-version=${1:?Usage: bash ops/package-linux.sh v1.1.0 OUTPUT_DIR}
+version=${1:?Usage: bash ops/package-linux.sh v1.1.1 OUTPUT_DIR}
 [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
 out=$(realpath "${2:?Supply an existing output directory}")
 image=$(docker image inspect --format '{{.Id}}' "${MAIL_IMAGE:-mailnora:local}")
@@ -24,3 +24,11 @@ chmod 755 "$dir/mailnora"
 tar --owner=0 --group=0 -C "$tmp" -czf "$out/$name.tar.gz" "$name"
 cd "$out"
 sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
+
+# The offline kit contains the unchanged, checksummed release archive.
+kit="mailnora-$version-ubuntu-26.04-amd64-offline"
+mkdir "$tmp/$kit"
+cp "$name.tar.gz" "$name.tar.gz.sha256" "$dir/physical-host.md" "$dir/install-ubuntu.sh" "$tmp/$kit/"
+cp "$dir/install-ubuntu.sh" install-ubuntu.sh
+tar --owner=0 --group=0 -C "$tmp" -cf "$kit.tar" "$kit"
+sha256sum "$kit.tar" > "$kit.tar.sha256"

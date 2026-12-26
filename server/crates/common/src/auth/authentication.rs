@@ -407,6 +407,10 @@ impl Server {
             return self.authenticate_oauth_token(req, token).await;
         }
 
+        if username.is_none() && let Some(portal) = self.portal() {
+            return self.portal_login(portal, token, req).await;
+        }
+
         // Obtain external directory, if any. When no username is supplied
         // (e.g. HTTP bearer auth), peek at the JWT claims to find the
         // user's domain so per-domain OIDC directories are reachable.
@@ -883,7 +887,7 @@ impl Server {
 }
 
 #[derive(Deserialize)]
-struct JwtClaims<'x> {
+pub(super) struct JwtClaims<'x> {
     #[serde(borrow, default)]
     iss: Option<Cow<'x, str>>,
     #[serde(borrow, default)]
@@ -895,7 +899,7 @@ struct JwtClaims<'x> {
 }
 
 impl<'x> JwtClaims<'x> {
-    fn decode_payload(token: &str) -> Option<Vec<u8>> {
+    pub(super) fn decode_payload(token: &str) -> Option<Vec<u8>> {
         if token.starts_with(TOKEN_HEADER) {
             return None;
         }

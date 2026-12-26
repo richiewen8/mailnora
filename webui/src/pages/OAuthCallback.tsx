@@ -12,6 +12,7 @@ import { Loader2 } from 'lucide-react';
 
 import { useAuthStore } from '@/stores/authStore';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import { getApiBaseUrl } from '@/services/api';
 import { getBasePath } from '@/lib/basePath';
 import { errorMessage } from '@/lib/jmapErrors';
 import { exchangeCode, getStoredOAuthData, clearStoredOAuthData, getOAuthRedirectUri } from '@/services/auth/oauth';
@@ -19,7 +20,7 @@ import { exchangeCode, getStoredOAuthData, clearStoredOAuthData, getOAuthRedirec
 const exchanges = new Map<string, ReturnType<typeof exchangeCode>>();
 
 function exchangeCodeOnce(...args: Parameters<typeof exchangeCode>): ReturnType<typeof exchangeCode> {
-  const code = args[0];
+  const code = JSON.stringify([args[2], args[3], args[4], args[0]]);
   let pending = exchanges.get(code);
   if (!pending) {
     pending = exchangeCode(...args);
@@ -53,7 +54,7 @@ export default function OAuthCallback() {
           throw new Error(t('oauth.missingParams', 'Missing authorization code or state parameter'));
         }
 
-        const { codeVerifier, tokenEndpoint, state, returnUrl, endSessionEndpoint, clientId, resource } =
+        const { issuer, codeVerifier, tokenEndpoint, state, returnUrl, endSessionEndpoint, clientId, resource } =
           getStoredOAuthData();
 
         if (!state || state !== stateParam) {
@@ -64,6 +65,9 @@ export default function OAuthCallback() {
           throw new Error(t('oauth.missingData', 'Missing OAuth session data. Please try logging in again.'));
         }
 
+        if (issuer && searchParams.get('iss') !== issuer) {
+          throw new Error('Unexpected sign-in issuer');
+        }
         const redirectUri = getOAuthRedirectUri();
         const tokenResponse = await exchangeCodeOnce(
           code,
@@ -75,6 +79,14 @@ export default function OAuthCallback() {
         );
         if (cancelled) return;
 
+        if (issuer) {
+          const session = await fetch(`${getApiBaseUrl()}/jmap/session`, {
+            headers: { Authorization: `Bearer ${tokenResponse.access_token}` },
+            redirect: 'error', cache: 'no-store',
+          });
+          if (!session.ok) throw new Error(t('login.notLinked', 'Portal sign-in denied. Check your mailbox binding.'));
+          if (cancelled) return;
+        }
         useAuthStore
           .getState()
           .setTokens(
@@ -100,6 +112,7 @@ export default function OAuthCallback() {
         const destination = isAuthPath ? '/' : candidate;
         navigate(destination, { replace: true });
       } catch (err) {
+        if (cancelled) return;
         if (cancelled) return;
         clearStoredOAuthData();
         setError(errorMessage(err, t('oauth.error', 'Authentication failed')));

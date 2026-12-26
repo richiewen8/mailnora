@@ -116,6 +116,7 @@ impl Server {
                     memory: storage.memory.clone(),
                     coordinator: storage.coordinator.clone(),
                     directory: directory.default_directory,
+                    portal: storage.portal.clone(),
                     directories: directory.directories,
                 };
 
