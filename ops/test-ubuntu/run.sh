@@ -27,13 +27,16 @@ if [[ -d /legacy ]]; then
     copy /legacy/install-ubuntu.sh /legacy/*.tar.gz /legacy/*.sha256 /ops/test_delivery.py /ops/mailcheck.py
     guest 'sudo bash install-ubuntu.sh mail.example.test --package *.tar.gz'
     guest 'sudo bash -se' <<'LEGACY'
-password=$(journalctl -u trustforge-mail -b -o cat | awk '/password: / {p=$NF} END {print p}')
+service=$(sed -n 's|^unit=/etc/systemd/system/\(.*\).service$|\1|p' install-ubuntu.sh)
+config=$(sed -n 's/^config=//p' install-ubuntu.sh)
+test -n "$service" && test -s "/etc/systemd/system/$service.service"
+password=$(journalctl -u "$service" -b -o cat | awk '/password: / {p=$NF} END {print p}')
 printf '{"bootstrap":"%s"}' "$password" | python3 test_delivery.py >/root/mail-state
-rm /run/trustforge-mail-bootstrap
-systemctl restart trustforge-mail
+rm "/run/$service-bootstrap"
+systemctl restart "$service"
 python3 test_delivery.py </root/mail-state >/root/sent
-systemctl disable --now trustforge-mail
-sha256sum /etc/stalwart/config.json >/root/old.sha
+systemctl disable --now "$service"
+sha256sum "$config" >/root/old.sha
 LEGACY
     copy /ops/install-ubuntu.sh /candidate/mailnora-*.tar.gz /candidate/mailnora-*.sha256
     guest 'sudo bash -se' <<'CHECK'

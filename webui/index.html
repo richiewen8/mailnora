@@ -14,9 +14,9 @@
     (function () {
       var theme = null;
       try {
-        var stored = JSON.parse(localStorage.getItem('stalwart-ui') || 'null');
+        var stored = JSON.parse(localStorage.getItem('mailnora-ui') || 'null');
         theme = stored && stored.state ? stored.state.theme : null;
-        if (theme !== 'dark' && theme !== 'light') theme = localStorage.getItem('stalwart-brand-scheme');
+        if (theme !== 'dark' && theme !== 'light') theme = localStorage.getItem('mailnora-brand-scheme');
       } catch (e) {}
       if (theme !== 'dark' && theme !== 'light') {
         theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';

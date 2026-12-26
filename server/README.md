@@ -1,6 +1,6 @@
 # Mailnora server
 
-This is an independent open source fork of [Stalwart 1.3.0](https://github.com/stalwartlabs/stalwart/tree/0457bd744). Changes on 2026-12-17 remove the enterprise build option, SEL-only code and SCIM crates. The server uses the OSS storage format. Multi-tenancy, enterprise telemetry and other SEL-only functions are unavailable.
+Mailnora provides mail delivery, mailbox access and web administration. Changes on 2026-12-17 remove the enterprise build option, SEL-only code and SCIM crates. The server uses the OSS storage format. Multi-tenancy, enterprise telemetry and other SEL-only functions are unavailable.
 
 ## Build and run
 
@@ -17,13 +17,13 @@ mkdir -p ../mailnora-data
 
 Use a new configuration and empty data directory for the first start. Follow the bootstrap instructions printed by the server. **A database created with the upstream AGPL/SEL build cannot be opened directly.** Back up existing data and test migration separately.
 
-The initial Application record stores a local file URL for /admin and /account. The fallback path is ../webui/.ignore/webui.zip relative to the server working directory. For containers, mount the ZIP read-only at /usr/local/share/mailnora/webui.zip. Keep the file readable by the server. Existing Application records keep their configured URL. Update them explicitly when changing paths. External spam rules and IP data still use their configured sources.
+The initial Application record stores a local file URL for /admin and /account. The fallback path is ../webui/.ignore/webui.zip relative to the server working directory. For containers, mount the ZIP read-only at /usr/local/share/mailnora/webui.zip. Keep the file readable by the server. For the bundled /admin and /account application under /opt or /usr/local/share, MAILNORA_WEBUI_PATH selects the active webui.zip without rewriting the stored URL. External spam rules and IP data still use their configured sources.
 
 The optional install.sh script calls the [Ubuntu 26.04 amd64 installer](../ops/install-ubuntu.sh). See the [deployment and migration guide](../ops/physical-host.md) before upgrading.
 
 ## Development
 
-Run cargo check --locked -p mailnora before submitting changes. Keep upstream notices and check new files and snippets for their license. The upstream [contribution guide](CONTRIBUTING.md) and [security policy](SECURITY.md) describe Stalwart Labs processes. They do not designate a maintainer for this fork.
+Run cargo check --locked -p mailnora before submitting changes. Keep upstream notices and check new files and snippets for their license. The upstream [contribution guide](CONTRIBUTING.md) and [security policy](SECURITY.md) describe upstream processes. They do not designate a maintainer for this fork.
 
 ## Funding
 
@@ -39,5 +39,7 @@ Mailnora distributes this modified source under [AGPL-3.0-only](LICENSES/AGPL-3.
 When deploying a modified network service, provide users a prominent way to obtain the matching source, including build scripts. For releases, export the current source tree without upstream Git history. Review dependency licenses, trademarks and deployment-specific changes before publishing.
 
 ## Copyright
+
+Upstream source: [Stalwart 1.3.0](https://github.com/stalwartlabs/stalwart/tree/0457bd744).
 
 Copyright (C) 2020, Stalwart Labs LLC

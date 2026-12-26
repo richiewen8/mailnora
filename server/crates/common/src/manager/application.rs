@@ -45,7 +45,8 @@ const INDEX_PAGE: &str = "index.html";
 const BASE_HREF: &str = "<base href=\"/\"";
 const OAUTH_CLIENT_ID: &str = "<meta name=\"oauth-client-id\" content=\"\"";
 const OAUTH_SCOPES: &str = "<meta name=\"oauth-scopes\" content=\"\"";
-const APP_MANIFEST: &str = "stalwart-app.json";
+const APP_MANIFEST: &str = "mailnora-app.json";
+const LEGACY_MANIFEST: &str = "stalwart-app.json";
 const MAX_APP_MANIFEST_SIZE: u64 = 4 * 1024;
 
 #[derive(Deserialize)]
@@ -351,8 +352,11 @@ impl WebApplicationManager {
             base_path,
             blob_key: BlobHash::generate(format!("{}{}", APP_BLOB_PREFIX, app.id.id()).as_bytes()),
             url: match app.object.resource_url.as_str() {
-                "file:///opt/trustforge-mail/webui.zip"
-                | "file:///usr/local/share/trustforge/webui.zip" => std::env::var("MAILNORA_WEBUI_PATH")
+                url if (url.starts_with("file:///opt/") || url.starts_with("file:///usr/local/share/"))
+                    && url.ends_with("/webui.zip")
+                    && app.object.url_prefix.iter().any(|p| normalize_url_prefix(p) == "admin")
+                    && app.object.url_prefix.iter().any(|p| normalize_url_prefix(p) == "account") =>
+                    std::env::var("MAILNORA_WEBUI_PATH")
                     .map(|path| format!("file://{path}"))
                     .unwrap_or(app.object.resource_url),
                 _ => app.object.resource_url,
@@ -461,7 +465,7 @@ impl WebApplicationManager {
                         client_document = Some(contents);
                         continue;
                     }
-                    if file_name == APP_MANIFEST {
+                    if file_name == APP_MANIFEST || file_name == LEGACY_MANIFEST {
                         continue;
                     }
 
@@ -694,7 +698,12 @@ fn verify_manifest<R: Read + Seek>(archive: &mut ZipArchive<R>, url: &str) -> tr
             .ctx(Key::Url, url.to_string())
     };
 
-    let file = archive.by_name(APP_MANIFEST).map_err(|err| match err {
+    let manifest = if archive.file_names().any(|name| name.is_ok_and(|name| name == APP_MANIFEST)) {
+        APP_MANIFEST
+    } else {
+        LEGACY_MANIFEST
+    };
+    let file = archive.by_name(manifest).map_err(|err| match err {
         ZipError::FileNotFound => {
             manifest_error().details("Application bundle does not contain a manifest")
         }

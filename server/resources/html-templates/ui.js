@@ -1,7 +1,7 @@
 (function () {
     'use strict';
 
-    var KEY = 'stalwart-ui';
+    var KEY = 'mailnora-ui';
     var root = document.documentElement;
     var LOAD_FAILED = 'This page could not be loaded. Please reload.';
     var strings = {};

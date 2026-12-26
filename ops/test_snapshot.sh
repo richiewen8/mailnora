@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
-src="tfcheck$(date +%s)$$"
+src="mailnoracheck$(date +%s)$$"
 dest="${src}restore"
 export MAIL_HOSTNAME=mail.test MAIL_IMAGE=ubuntu:24.04 ADMIN_PORT=0
 cat > "$tmp/fixture.yaml" <<'EOF'

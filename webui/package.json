@@ -3,7 +3,7 @@
   "private": true,
   "license": "AGPL-3.0-only",
   "version": "2.3.1",
-  "stalwart": {
+  "mailnora": {
     "minServerVersion": "1.2.4"
   },
   "description": "Mailnora WebUI",

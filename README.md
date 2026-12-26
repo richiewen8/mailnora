@@ -1,6 +1,6 @@
 # Mailnora（邮诺）
 
-本项目基于 Stalwart 1.3.0 和 WebUI 2.3.1 的开源部分，按 AGPL-3.0-only 分发。上游版权、双许可声明和第三方许可见各目录中的 LICENSES。项目移除了仅按 SEL 提供的功能，包括 SCIM、多租户、企业仪表盘和实时追踪。
+Mailnora 包含邮件服务端和 WebUI，按 AGPL-3.0-only 分发。上游版权、双许可声明和第三方许可见各目录中的 LICENSES。项目移除了仅按 SEL 提供的功能，包括 SCIM、多租户、企业仪表盘和实时追踪。
 
 ## 单机企业部署
 

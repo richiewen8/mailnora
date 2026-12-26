@@ -21,7 +21,7 @@ impl RegistryStore {
             RegistryInit::Ok(data_store) => {
                 if inner.env_recovery_admin.is_some() && !inner.env_recovery_mode {
                     eprintln!(
-                        "⚠️  STALWART_RECOVERY_ADMIN is set outside recovery mode: this account \
+                        "⚠️  MAILNORA_RECOVERY_ADMIN is set outside recovery mode: this account \
                          has full administrator access and bypasses two-factor authentication. \
                          Unset it once it is no longer needed."
                     );
@@ -51,7 +51,7 @@ impl RegistryStore {
                     eprintln!("longer apply.");
                     eprintln!();
                     eprintln!("This password is shown only once. To pin a credential");
-                    eprintln!("instead, set STALWART_RECOVERY_ADMIN=admin:<password> in the");
+                    eprintln!("instead, set MAILNORA_RECOVERY_ADMIN=admin:<password> in the");
                     eprintln!("env file.");
                     eprintln!("════════════════════════════════════════════════════════════");
                     eprintln!();

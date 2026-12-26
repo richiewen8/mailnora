@@ -1,9 +1,9 @@
 [package]
 name = "smtp"
-description = "Stalwart SMTP Server"
+description = "Mailnora SMTP Server"
 authors = [ "Stalwart Labs LLC <hello@stalw.art>"]
-repository = "https://github.com/stalwartlabs/smtp-server"
-homepage = "https://stalw.art/smtp"
+repository = "https://github.com/richiewen8/mailnora"
+homepage = "https://github.com/richiewen8/mailnora"
 keywords = ["smtp", "email", "mail", "server"]
 categories = ["email"]
 license = "AGPL-3.0-only"

@@ -81,7 +81,7 @@ export function brandingPath(domain: string | null): string {
   return domain ? `/branding?domain=${encodeURIComponent(domain)}` : '/branding';
 }
 
-const CACHE_KEY = 'stalwart-brand';
+const CACHE_KEY = 'mailnora-brand';
 const CACHE_ENTRIES = 4;
 
 let fetchedThisLoad = false;

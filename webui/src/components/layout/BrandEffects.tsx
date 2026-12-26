@@ -9,7 +9,7 @@ import { useBrand } from '@/data/branding';
 import { brandCss } from '@/lib/brandStyle';
 import { rememberBrandScheme, systemTheme, useUIStore } from '@/stores/uiStore';
 
-const STYLE_ID = 'stalwart-brand-style';
+const STYLE_ID = 'mailnora-brand-style';
 
 let defaultFavicon: { href: string; type: string | null } | null = null;
 

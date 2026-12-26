@@ -19,7 +19,7 @@ export const useFormSectionStore = create<FormSectionState>()(
       setOpen: (key, open) => set((state) => ({ open: { ...state.open, [key]: open } })),
     }),
     {
-      name: 'stalwart-form-sections',
+      name: 'mailnora-form-sections',
       storage: createJSONStorage(() => sessionStorage),
       partialize: (state) => ({ open: state.open }),
     },

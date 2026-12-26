@@ -19,4 +19,4 @@ jobs:
           cache: npm
           cache-dependency-path: webui/package-lock.json
       - run: bash build.sh
-      - run: unzip -t .ignore/webui.zip index.html stalwart-app.json
+      - run: unzip -t .ignore/webui.zip index.html mailnora-app.json

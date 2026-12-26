@@ -45,7 +45,7 @@ pub fn recovery_mode_addr() -> StdSocketAddr {
     {
         Some(ip) => ip.trim().parse().unwrap_or_else(|_| {
             failed(&format!(
-                "Invalid STALWART_RECOVERY_MODE_BIND value {ip:?}: expected an IP address."
+                "Invalid MAILNORA_RECOVERY_MODE_BIND value {ip:?}: expected an IP address."
             ))
         }),
         None => IpAddr::V6(Ipv6Addr::UNSPECIFIED),
@@ -56,7 +56,7 @@ pub fn recovery_mode_addr() -> StdSocketAddr {
     {
         Some(port) => port.trim().parse().unwrap_or_else(|_| {
             failed(&format!(
-                "Invalid STALWART_RECOVERY_MODE_PORT value {port:?}: expected a port number."
+                "Invalid MAILNORA_RECOVERY_MODE_PORT value {port:?}: expected a port number."
             ))
         }),
         None => DEFAULT_RECOVERY_MODE_PORT,

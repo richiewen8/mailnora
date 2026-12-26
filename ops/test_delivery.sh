@@ -4,7 +4,7 @@ set -Eeuo pipefail
 trap 'echo "Delivery test failed at line $LINENO" >&2' ERR
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
-src="tfdelivery$(date +%s)$$"
+src="mailnoradelivery$(date +%s)$$"
 dest="${src}restore"
 native="${src}native"
 export MAIL_HOSTNAME=mail.example.test

@@ -51,34 +51,40 @@ impl RegistryStoreInner {
             id_generator: SnowflakeIdGenerator::new(),
             process_nonce: rand::random(),
             node_id: 0,
-            env_recovery_mode: std::env::var("STALWART_RECOVERY_MODE")
+            env_recovery_mode: std::env::var("MAILNORA_RECOVERY_MODE")
+                .or_else(|_| std::env::var("STALWART_RECOVERY_MODE"))
                 .ok()
                 .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
                 .unwrap_or(false),
-            env_update_role_permissions: std::env::var("STALWART_UPDATE_ROLE_PERMISSIONS")
+            env_update_role_permissions: std::env::var("MAILNORA_UPDATE_ROLE_PERMISSIONS")
+                .or_else(|_| std::env::var("STALWART_UPDATE_ROLE_PERMISSIONS"))
                 .ok()
                 .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
                 .unwrap_or(false),
-            env_recovery_admin: std::env::var("STALWART_RECOVERY_ADMIN")
+            env_recovery_admin: std::env::var("MAILNORA_RECOVERY_ADMIN")
+                .or_else(|_| std::env::var("STALWART_RECOVERY_ADMIN"))
                 .ok()
                 .and_then(|v| {
                     v.split_once(':')
                         .map(|(a, p)| (a.trim().to_string(), p.trim().to_string()))
                 })
                 .filter(|(a, p)| !a.is_empty() && !p.is_empty()),
-            env_cluster_role: std::env::var("STALWART_ROLE")
+            env_cluster_role: std::env::var("MAILNORA_ROLE")
+                .or_else(|_| std::env::var("STALWART_ROLE"))
                 .ok()
                 .filter(|r| !r.is_empty()),
-            env_push_shard_id: std::env::var("STALWART_PUSH_SHARD")
+            env_push_shard_id: std::env::var("MAILNORA_PUSH_SHARD")
+                .or_else(|_| std::env::var("STALWART_PUSH_SHARD"))
                 .ok()
                 .and_then(|id| id.parse::<u32>().ok().and_then(|v| v.checked_sub(1)))
                 .unwrap_or(0),
-            env_public_url: std::env::var("STALWART_PUBLIC_URL")
+            env_public_url: std::env::var("MAILNORA_PUBLIC_URL")
+                .or_else(|_| std::env::var("STALWART_PUBLIC_URL"))
                 .ok()
                 .map(|v| v.trim().trim_end_matches('/').to_string())
                 .filter(|u| !u.is_empty())
                 .or_else(|| {
-                    std::env::var("STALWART_HTTPS_PORT").ok().and_then(|p| {
+                    std::env::var("MAILNORA_HTTPS_PORT").or_else(|_| std::env::var("STALWART_HTTPS_PORT")).ok().and_then(|p| {
                         p.parse::<u16>()
                             .ok()
                             .map(|port| format!("https://{}:{}", env_hostname, port))

@@ -20,11 +20,11 @@ export default defineConfig({
       generateBundle() {
         this.emitFile({
           type: 'asset',
-          fileName: 'stalwart-app.json',
+          fileName: 'mailnora-app.json',
           source: JSON.stringify({
             id: 'webui',
             version: pkg.version,
-            minServerVersion: pkg.stalwart.minServerVersion,
+            minServerVersion: pkg.mailnora.minServerVersion,
           }),
         });
       },

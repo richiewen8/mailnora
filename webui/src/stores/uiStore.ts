@@ -51,7 +51,7 @@ export function mergePersistedUI<T extends UIState>(persisted: unknown, current:
   };
 }
 
-const BRAND_SCHEME_KEY = 'stalwart-brand-scheme';
+const BRAND_SCHEME_KEY = 'mailnora-brand-scheme';
 
 function storedBrandScheme(): Theme | null {
   try {
@@ -151,7 +151,7 @@ export const useUIStore = create<UIState>()(
       },
     }),
     {
-      name: 'stalwart-ui',
+      name: 'mailnora-ui',
       storage: createJSONStorage(() => sharedStorage),
       partialize: (state) => persistedUI(state),
       merge: (persisted, current) => mergePersistedUI(persisted, current),

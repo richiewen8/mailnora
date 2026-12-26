@@ -90,4 +90,4 @@ python3 ops/snapshot.py restore-native /srv/mailnora/online --config backups/con
 
 ## 旧版迁移
 
-先用旧版工具备份并验证，保留旧版镜像、配置和恢复工具。用旧版 Compose 文件执行 docker compose down，禁止添加 -v。升级代码后沿用原项目名与原卷，例如 docker compose -p trustforge up -d --build。生产环境还需沿用原有的 -f 文件组合和环境变量。检查三个卷是否指向原数据，验证历史邮件后再开放访问。以后所有 Compose 和 snapshot.py 操作都要指定原项目名（分别使用 -p 和 --project）。旧版离线快照请使用对应版本的工具恢复后再迁移。
+先用旧版工具备份并验证，保留旧版镜像、配置和恢复工具。用旧版 Compose 文件执行 docker compose down，禁止添加 -v。升级代码后沿用原项目名与原卷，例如先设置原项目名，再执行 docker compose -p "${OLD_PROJECT:?请设置原项目名}" up -d --build。生产环境还需沿用原有的 -f 文件组合和环境变量。检查三个卷是否指向原数据，验证历史邮件后再开放访问。以后所有 Compose 和 snapshot.py 操作都要指定原项目名（分别使用 -p 和 --project）。旧版离线快照请使用对应版本的工具恢复后再迁移。

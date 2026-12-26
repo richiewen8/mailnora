@@ -22,22 +22,41 @@ host=
 package=
 migrate=0
 if [[ ${1:-} == --migrate ]]; then migrate=1; shift; fi
+previous_service=
 source_env=$envfile
+# Identify the previous single-host layout from its installed systemd unit.
+if [[ ! -f $envfile ]]; then
+    for candidate in /etc/systemd/system/*.service; do
+        [[ -f $candidate && ! -L $candidate && $candidate != "$unit" ]] || continue
+        name=$(basename "$candidate" .service)
+        [[ $name =~ ^[a-z0-9-]+$ ]] || continue
+        grep -Fxq "EnvironmentFile=/etc/$name/server.env" "$candidate" || continue
+        grep -Eq "^Environment=[A-Z_]+_WEBUI_PATH=/opt/$name/webui.zip$" "$candidate" || continue
+        [[ -z ${previous_service:-} ]] || die "找到多个旧版服务，请先核对"
+        previous_service=$name
+        previous_unit=$candidate
+    done
+fi
 if ((migrate)); then
-    source_env=/etc/trustforge-mail/server.env
-    [[ -f $source_env && -s /etc/stalwart/config.json && -s /var/lib/stalwart/CURRENT ]] || die "未找到完整的旧版配置和 RocksDB"
+    [[ -n ${previous_service:-} ]] || die "未找到旧版服务单元"
+    source_env=/etc/$previous_service/server.env
+    read -r old_config old_data old_log old_backup < <(sed -n 's/^ReadWritePaths=//p' "$previous_unit")
+    [[ $old_data =~ ^/var/lib/[a-z0-9-]+$ && $old_data != "$data" &&
+       $old_config == "/etc/${old_data##*/}" && $old_log == "/var/log/${old_data##*/}" &&
+       $old_backup =~ ^/srv/[a-z0-9-]+/online$ ]] || die "不支持自定义旧版目录"
+    [[ -f $source_env && -s $old_config/config.json && -s $old_data/CURRENT ]] || die "未找到完整的旧版配置和 RocksDB"
     [[ ! -e $config && ! -e $envfile && ! -e $unit && ! -e $data ]] || die "已有 Mailnora 实例，请勿覆盖"
-    if systemctl is-active --quiet trustforge-mail || systemctl is-enabled --quiet trustforge-mail; then
-        die "请先备份并运行 systemctl disable --now trustforge-mail"
+    if systemctl is-active --quiet "$previous_service" || systemctl is-enabled --quiet "$previous_service"; then
+        die "请先备份并运行 systemctl disable --now $previous_service"
     fi
-elif [[ ! -f $envfile && -f /etc/trustforge-mail/server.env ]]; then
-    die "检测到 TrustForge Mail，请按升级手册使用 --migrate"
+elif [[ -n ${previous_service:-} ]]; then
+    die "检测到旧版邮件服务，请按升级手册使用 --migrate"
 fi
 if [[ $# -gt 0 && $1 != --package ]]; then host=$1; shift; fi
 if [[ $# == 2 && $1 == --package ]]; then package=$(realpath -e "$2"); shift 2; fi
 [[ $# == 0 ]] || { usage; exit 2; }
 if [[ -f $source_env ]]; then
-    saved=$(sed -nE 's/^(MAILNORA|STALWART)_HOSTNAME=//p' "$source_env")
+    saved=$(sed -nE 's/^[A-Z]+_HOSTNAME=//p' "$source_env")
     [[ -z $host || $host == "$saved" ]] || die "已配置 $saved，请勿通过升级修改域名"
     host=$saved
 fi
@@ -92,10 +111,15 @@ read -r digest name < "$file.sha256"
 [[ $name == "$file" && $digest =~ ^[a-f0-9]{64}$ ]] || die "校验文件格式错误"
 printf '%s  %s\n' "$digest" "$file" | sha256sum --check -
 tar --no-same-owner -xzf "$file" "$dir"/{mailnora,webui.zip,mailcheck.py,mailnora.service}
-python3 - "$dir/webui.zip" <<'PY'
-import sys, zipfile
+python3 - "$dir/webui.zip" "$version" <<'PY'
+import json, sys, zipfile
 with zipfile.ZipFile(sys.argv[1]) as z:
-    if not {"index.html", "stalwart-app.json"} <= set(z.namelist()) or z.testzip():
+    names = set(z.namelist())
+    manifest = "mailnora-app.json" in names
+    if sys.argv[2] == "v1.1.0":
+        candidates = [name for name in names if "/" not in name and name.endswith("-app.json")]
+        manifest = len(candidates) == 1 and json.loads(z.read(candidates[0])).get("id") == "webui"
+    if not manifest or "index.html" not in names or z.testzip():
         raise SystemExit("WebUI 文件损坏")
 PY
 chmod 755 "$dir/mailnora"
@@ -112,23 +136,23 @@ for path in /etc/mailnora "$data" /var/log/mailnora /srv/mailnora/online; do
     runuser -u mailnora -- test -w "$path" || die "服务账号无法写入 $path"
 done
 if ((migrate)); then
-    python3 - /etc/stalwart/config.json "$work/config.json" <<'PY'
+    python3 - "$old_config/config.json" "$work/config.json" "$old_data" <<'PY'
 import json, sys
 from pathlib import Path
 config = json.loads(Path(sys.argv[1]).read_text())
-if config.get("@type") != "RocksDb" or config.get("path", "").rstrip("/") != "/var/lib/stalwart":
+if config.get("@type") != "RocksDb" or config.get("path", "").rstrip("/") != sys.argv[3]:
     raise SystemExit("仅支持旧版默认本地 RocksDB 路径")
 config["path"] = "/var/lib/mailnora/"
 Path(sys.argv[2]).write_text(json.dumps(config))
 PY
-    cp -a --reflink=auto /var/lib/stalwart/. "$data/"
+    cp -a --reflink=auto "$old_data/." "$data/"
     chown -R mailnora:mailnora "$data"
     install -o mailnora -g mailnora -m 0600 "$work/config.json" "$config"
-    sed -E 's/^STALWART_(HOSTNAME|RECOVERY_MODE_BIND)=/MAILNORA_\1=/' "$source_env" > "$envfile"
+    sed -E 's/^[A-Z]+_(HOSTNAME|RECOVERY_MODE_BIND)=/MAILNORA_\1=/' "$source_env" > "$envfile"
     # Keep the persisted log and backup paths private to the new service.
     install -d -m 0755 "$unit.d"
-    printf '%s\n' '[Service]' 'BindPaths=/var/log/mailnora:/var/log/stalwart' \
-        'BindPaths=/srv/mailnora/online:/srv/trustforge/online' > "$unit.d/legacy.conf"
+    printf '%s\n' '[Service]' "BindPaths=/var/log/mailnora:$old_log" \
+        "BindPaths=/srv/mailnora/online:$old_backup" > "$unit.d/legacy.conf"
     bootstrap=0
 elif [[ ! -f $envfile ]]; then
     printf 'MAILNORA_HOSTNAME=%s\nMAILNORA_RECOVERY_MODE_BIND=127.0.0.1\n' "$host" > "$envfile"
