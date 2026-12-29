@@ -42,6 +42,7 @@ async function performRefresh(): Promise<void> {
   let response: Response;
   try {
     response = await fetch(tokenEndpoint, {
+      credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(20000),
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body,
@@ -55,7 +56,8 @@ async function performRefresh(): Promise<void> {
   if (!response.ok) {
     const body = await readErrorBody(response);
     if ((response.status === 400 || response.status === 401) && stillCurrent()) {
-      useAuthStore.getState().expireSession();
+      const stale = response.status === 400 && !!body && typeof body === 'object' && 'error' in body && body.error === 'invalid_grant';
+      useAuthStore.getState().expireSession(stale);
     }
     throw new ApiError(response.status, response.statusText, body);
   }
@@ -102,7 +104,7 @@ async function send(
     headers.set('Authorization', `Bearer ${accessToken}`);
   }
   try {
-    const response = await fetch(`${getApiBaseUrl()}${path}`, { ...options, headers, redirect: 'follow' });
+    const response = await fetch(`${getApiBaseUrl()}${path}`, { ...options, headers, credentials: 'omit', redirect: path === '/api/schema' ? 'follow' : 'error' });
     return { response, token: accessToken };
   } catch (err) {
     if (isAbortError(err)) throw err;
@@ -118,7 +120,7 @@ export async function apiFetch(path: string, options?: RequestInit): Promise<Res
     } catch (err) {
       const { accessToken, tokenExpiresAt } = useAuthStore.getState();
       if (!accessToken || (tokenExpiresAt !== null && tokenExpiresAt <= Date.now())) {
-        throw err instanceof NetworkError ? expireSession() : err;
+        throw err;
       }
     }
   }
@@ -126,6 +128,7 @@ export async function apiFetch(path: string, options?: RequestInit): Promise<Res
   const first = await send(path, options);
   let response = first.response;
 
+  if(response.status===401&&useAuthStore.getState().clientId==='tf-mail-admin'&&first.token===useAuthStore.getState().accessToken)throw expireSession();
   if (response.status === 401) {
     const current = useAuthStore.getState();
     if (!current.accessToken) {

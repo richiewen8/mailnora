@@ -14,7 +14,7 @@ import { useAuthStore } from '@/stores/authStore';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { getApiBaseUrl } from '@/services/api';
 import { getBasePath } from '@/lib/basePath';
-import { errorMessage } from '@/lib/jmapErrors';
+
 import { exchangeCode, getStoredOAuthData, clearStoredOAuthData, getOAuthRedirectUri } from '@/services/auth/oauth';
 
 const exchanges = new Map<string, ReturnType<typeof exchangeCode>>();
@@ -25,6 +25,8 @@ function exchangeCodeOnce(...args: Parameters<typeof exchangeCode>): ReturnType<
   if (!pending) {
     pending = exchangeCode(...args);
     exchanges.set(code, pending);
+    const release = () => { exchanges.delete(code); };
+    void pending.then(release, release);
   }
   return pending;
 }
@@ -44,10 +46,10 @@ export default function OAuthCallback() {
         const code = searchParams.get('code');
         const stateParam = searchParams.get('state');
         const errorParam = searchParams.get('error');
-        const errorDescription = searchParams.get('error_description');
+
 
         if (errorParam) {
-          throw new Error(errorDescription || errorParam);
+          throw new Error('denied');
         }
 
         if (!code || !stateParam) {
@@ -65,7 +67,7 @@ export default function OAuthCallback() {
           throw new Error(t('oauth.missingData', 'Missing OAuth session data. Please try logging in again.'));
         }
 
-        if (issuer && searchParams.get('iss') !== issuer) {
+        if ((clientId==='tf-mail-admin' && getBasePath()!=='/admin')|| (issuer && searchParams.get('iss') !== issuer)) {
           throw new Error('Unexpected sign-in issuer');
         }
         const redirectUri = getOAuthRedirectUri();
@@ -80,11 +82,16 @@ export default function OAuthCallback() {
         if (cancelled) return;
 
         if (issuer) {
+          if (!tokenResponse.access_token || tokenResponse.token_type?.toLowerCase() !== 'bearer') {
+            throw new Error('invalid_response');
+          }
           const session = await fetch(`${getApiBaseUrl()}/jmap/session`, {
             headers: { Authorization: `Bearer ${tokenResponse.access_token}` },
-            redirect: 'error', cache: 'no-store',
+            credentials: 'omit', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(15000),
           });
-          if (!session.ok) throw new Error(t('login.notLinked', 'Portal sign-in denied. Check your mailbox binding.'));
+          if (!session.ok) throw new Error([401,403].includes(session.status) ? 'denied' : 'session');
+          const data = await session.json();
+          if (!data.accounts || !Object.keys(data.accounts).length) throw new Error('session');
           if (cancelled) return;
         }
         useAuthStore
@@ -113,9 +120,15 @@ export default function OAuthCallback() {
         navigate(destination, { replace: true });
       } catch (err) {
         if (cancelled) return;
-        if (cancelled) return;
+        const delegated=getStoredOAuthData().clientId==='tf-mail-admin'
         clearStoredOAuthData();
-        setError(errorMessage(err, t('oauth.error', 'Authentication failed')));
+        if(delegated){
+          setError(document.documentElement.lang.startsWith('zh')?'管理员登录未完成。请确认已由另一名管理员批准，审批后重新登录。若仍失败，请检查授权服务。':'Admin sign-in failed. Verify second-person approval and sign in again after approval. Check the authorization service if needed.')
+          return
+        }
+        setError(err instanceof Error && err.message === 'denied'
+          ? t('login.ssoDenied', 'Sign-in denied. Ask IT to check app access, verified email, and mailbox status.')
+          : t('login.retryAuth', 'Sign-in could not finish. Start again from the portal or try local sign-in.'));
       }
     }
 
@@ -132,6 +145,7 @@ export default function OAuthCallback() {
           <p className="rounded-xl bg-destructive-soft px-4 py-3 text-sm text-destructive" role="alert">
             {error}
           </p>
+          <a href={`${getBasePath()}/login?local=1`} className="block text-sm underline">{t('login.local', 'Local sign-in')}</a>
           <Button asChild variant="secondary">
             <a href={`${getBasePath()}/login`}>{t('oauth.backToLogin', 'Back to login')}</a>
           </Button>

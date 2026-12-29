@@ -128,16 +128,16 @@ impl SessionHandler for Server {
         }
 
         // Set primary account
-        let account = self
-            .account(access_token.account_id())
-            .await
-            .caused_by(trc::location!())?;
-        session.username = account.name().to_string();
+        session.username = if common::auth::portal::delegated() {
+            "TrustForge".to_string()
+        } else {
+            self.account(access_token.account_id()).await.caused_by(trc::location!())?.name().to_string()
+        };
         let account_id = Id::from(access_token.account_id());
         let primary_account = self.jmap_account(
             access_token,
             access_token.account_id(),
-            account.name().to_string(),
+            session.username.clone(),
         );
         for capability in access_token.account_capabilities(&self.core.jmap.capabilities) {
             if capability != Capability::Metadata

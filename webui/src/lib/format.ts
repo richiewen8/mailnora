@@ -20,6 +20,7 @@ import { DEFAULT_LOCALE, useAccountStore } from '@/stores/accountStore';
 export type DateInput = string | number | Date;
 
 export function getFormatLocale(): string {
+  if (i18n.language === 'zh') return 'zh-CN';
   const { locale } = useAccountStore.getState();
   if (locale && locale !== DEFAULT_LOCALE) return locale;
   const nav = typeof navigator !== 'undefined' ? (navigator.languages ?? [navigator.language]) : [];

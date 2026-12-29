@@ -255,7 +255,9 @@ export function useDynamicForm(
       : objectQuery.isError
         ? errorMessage(objectQuery.error, t('form.failedToLoadData', 'Failed to load data.'))
         : objectQuery.isSuccess && !objectQuery.data
-          ? (missingMessage ?? t('form.objectNotFound', 'Object not found.'))
+          ? (missingMessage ?? (viewName === 'x:AccountPassword'
+              ? t('form.noLocalPassword')
+              : t('form.objectNotFound', 'Object not found.')))
           : null;
   const loadFailed = mode === 'edit' && loadError !== null && !objectQuery.data;
   const retryLoad = () => void objectQuery.refetch();

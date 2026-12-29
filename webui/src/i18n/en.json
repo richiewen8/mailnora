@@ -455,6 +455,7 @@
     "on": "On"
   },
   "form": {
+    "noLocalPassword": "This account has no local password. If you use single sign-on, change your password with your identity provider.",
     "correctErrorsBelow": "Please correct the errors below.",
     "createTitle": "Create {{name}}",
     "createdLinks": "Share this link with the people who should use it.",
@@ -618,7 +619,7 @@
     "error": "An unexpected error occurred",
     "prompt": "Enter your account name to continue",
     "title": "Sign in",
-    "usernamePlaceholder": "user@example.com"
+    "usernamePlaceholder": "Enter your full email address"
   },
   "logo": {
     "alt": "Logo",

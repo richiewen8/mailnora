@@ -29,7 +29,7 @@ export function validationErrorMessage(ve: ValidationError): string {
 }
 
 export function friendlySetError(err: JmapSetError): string {
-  if (err.description) return err.description;
+  if (err.description && i18n.language !== 'zh') return err.description;
   switch (err.type) {
     case 'forbidden':
       return i18n.t('jmapErrors.forbidden', 'You do not have permission to perform this action.');
@@ -75,7 +75,7 @@ export function friendlyMethodError(err: JmapMethodError): string {
       'This account does not share this kind of data with you. Switch back to your own account or pick another page.',
     );
   }
-  if (err.description) return err.description;
+  if (err.description && i18n.language !== 'zh') return err.description;
   switch (err.type) {
     case 'forbidden':
       return i18n.t('jmapErrors.forbidden', 'You do not have permission to perform this action.');
@@ -114,7 +114,14 @@ export function errorMessage(err: unknown, fallback?: string): string {
   const fallbackMessage = fallback ?? i18n.t('errors.unexpectedError', 'An unexpected error occurred.');
   if (err instanceof JmapMethodError) return friendlyMethodError(err);
   if (err instanceof ApiError) {
-    if (err.detail) return err.detail;
+    if (i18n.language === 'zh') {
+      if (err.status === 400) return i18n.t('jmapErrors.invalidArguments');
+      if (err.status === 413) return i18n.t('jmapErrors.requestTooLarge');
+      if (err.status === 429) return i18n.t('jmapErrors.rateLimit');
+      if (err.status >= 500) return i18n.t('jmapErrors.serverUnavailable');
+      if (![401, 403, 404].includes(err.status)) return i18n.t('jmapErrors.unexpected', { type: err.status });
+    }
+    if (err.detail && i18n.language !== 'zh') return err.detail;
     if (err.status === 401) return i18n.t('errors.sessionExpired', 'Your session has expired. Please sign in again.');
     if (err.status === 403) {
       return i18n.t('jmapErrors.forbidden', 'You do not have permission to perform this action.');
@@ -122,8 +129,11 @@ export function errorMessage(err: unknown, fallback?: string): string {
     if (err.status === 404) return i18n.t('errors.notFound', 'The requested resource was not found.');
     return err.message;
   }
-  if (err instanceof JmapProtocolError) return err.message;
+  if (err instanceof JmapProtocolError) return i18n.language === 'zh' ? '服务器响应格式错误，请稍后重试。' : err.message;
   if (isAbortError(err)) return i18n.t('errors.requestAborted', 'The request was cancelled.');
+  if (i18n.language === 'zh' && err instanceof TypeError && /fetch|network/i.test(err.message)) {
+    return '无法连接服务器，请检查网络后重试。';
+  }
   if (err instanceof Error && err.message) return err.message;
   if (typeof err === 'string' && err.length > 0) return err;
   return fallbackMessage;

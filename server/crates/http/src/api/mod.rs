@@ -140,8 +140,103 @@ impl ManagementApi for Server {
                         .with_text_body(reply.body),
                 )
             }
+            "signatures" if is_post && path.len()==1=>{
+                if (!session.is_tls&&!session.remote_ip.is_loopback())||req.is_cross_origin()||!req.headers().get(header::CONTENT_TYPE).and_then(|v|v.to_str().ok()).is_some_and(|v|v.split(';').next()==Some("application/json")){
+                    return Ok(HttpResponse::new(StatusCode::FORBIDDEN).with_no_store());
+                }
+                let auth=self.authenticate_headers(req,session).await?;
+                let token=&auth.access_token;
+                let admin=common::auth::portal::delegated() || token.oauth_scopes().is_none()&&token.has_permissions(&[Permission::SysSystemSettingsUpdate,Permission::SysAccountUpdate]);
+                let bytes=fetch_body(req,120000,session.session_id).await.ok_or_else(||trc::LimitEvent::SizeRequest.into_err())?;
+                let Ok(cmd)=serde_json::from_slice::<common::auth::portal::signature::SignatureRequest>(&bytes) else{return Ok(HttpResponse::new(StatusCode::BAD_REQUEST).with_no_store());};
+                if common::auth::portal::delegated() && cmd.action=="mine" {return Ok(HttpResponse::new(StatusCode::FORBIDDEN).with_no_store());}
+                let action=cmd.action.clone();
+                let target=cmd.target();
+                let result=self.signature_request(cmd,token.account_id(),admin).await?;
+                let status=match result.get("error").and_then(|e|e.as_str()){None=>StatusCode::OK,Some("forbidden")=>StatusCode::FORBIDDEN,_=>StatusCode::BAD_REQUEST};
+                crate::request::audit(&action,&target,&session.remote_ip.to_string(),status.as_u16().to_string());
+                Ok(HttpResponse::new(status).with_no_store().with_content_type("application/json").with_text_body(result.to_string()))
+            }
+            "enterprise" | "mailboxes" if is_post && path.len() == 1 => {
+                use common::auth::portal::management::{Command, service_authorized};
+                let machine = path[0] == "mailboxes";
+                if (!session.is_tls && !session.remote_ip.is_loopback())
+                    || req.is_cross_origin()
+                    || !req
+                        .headers()
+                        .get(header::CONTENT_TYPE)
+                        .and_then(|v| v.to_str().ok())
+                        .is_some_and(|v| v.split(';').next() == Some("application/json"))
+                {
+                    return Ok(HttpResponse::new(StatusCode::FORBIDDEN).with_no_store());
+                }
+                let actor = if machine {
+                    self.is_http_anonymous_request_allowed(session.remote_ip)
+                        .await?;
+                    if !req.authorization().is_some_and(|(kind, secret)| {
+                        kind.eq_ignore_ascii_case("Bearer")
+                            && service_authorized(session.remote_ip, secret)
+                    }) {
+                        return Ok(HttpResponse::new(StatusCode::FORBIDDEN).with_no_store());
+                    }
+                    u32::MAX
+                } else {
+                    let auth = self.authenticate_headers(req, session).await?;
+                    if auth.access_token.oauth_scopes().is_some()
+                        || !common::auth::portal::delegated() && !auth.access_token.has_permissions(&[
+                            Permission::SysSystemSettingsUpdate,
+                            Permission::SysAccountUpdate,
+                        ])
+                    {
+                        return Ok(HttpResponse::new(StatusCode::FORBIDDEN).with_no_store());
+                    }
+                    auth.access_token.account_id()
+                };
+                let body = fetch_body(req, 16384, session.session_id)
+                    .await
+                    .ok_or_else(|| trc::LimitEvent::SizeRequest.into_err())?;
+                let result = match serde_json::from_slice::<Command>(&body) {
+                    Ok(cmd) => {
+                        let action=cmd.action.clone();
+                        let target=cmd.target();
+                        let result=self.enterprise_command(cmd,machine,actor).await?;
+                        crate::request::audit(&action,&target,&session.remote_ip.to_string(),result.get("error").and_then(|e|e.as_str()).unwrap_or("ok").to_string());
+                        result
+                    },
+                    Err(_) => serde_json::json!({"error":"bad_request"}),
+                };
+                let status = match result.get("error").and_then(|v| v.as_str()) {
+                    None => StatusCode::OK,
+                    Some("forbidden") => StatusCode::FORBIDDEN,
+                    Some("conflict" | "already_exists") => StatusCode::CONFLICT,
+                    Some("not_found") => StatusCode::NOT_FOUND,
+                    Some("sso_unavailable" | "connection_failed") => {
+                        StatusCode::SERVICE_UNAVAILABLE
+                    }
+                    _ => StatusCode::BAD_REQUEST,
+                };
+                Ok(HttpResponse::new(status)
+                    .with_content_type("application/json; charset=utf-8")
+                    .with_text_body(result.to_string())
+                    .with_no_store())
+            }
+            "login-domain" if req.method() == Method::GET && path.len() == 1 => {
+                self.is_http_anonymous_request_allowed(session.remote_ip)
+                    .await?;
+                let name = self.core.email.default_domain_name.as_str();
+                let domain = (!self.registry().is_bootstrap_mode()
+                    && !self.registry().is_recovery_mode()
+                    && !name.is_empty()
+                    && name != "localhost.local")
+                    .then_some(name);
+                Ok(HttpResponse::new(StatusCode::OK)
+                    .with_content_type("application/json; charset=utf-8")
+                    .with_text_body(serde_json::json!({ "domain": domain }).to_string())
+                    .with_no_store())
+            }
             "sso" if req.method() == Method::GET && path.len() == 1 => {
-                self.is_http_anonymous_request_allowed(session.remote_ip).await?;
+                self.is_http_anonymous_request_allowed(session.remote_ip)
+                    .await?;
                 let metadata = self.portal().map(|portal| portal.public_metadata());
                 Ok(HttpResponse::new(StatusCode::OK)
                     .with_content_type("application/json; charset=utf-8")

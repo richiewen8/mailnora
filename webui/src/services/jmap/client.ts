@@ -29,6 +29,7 @@ const JMAP_USING = [
   MANAGEMENT_CAPABILITY,
   'urn:ietf:params:jmap:blob',
   'urn:ietf:params:jmap:mail',
+  'urn:ietf:params:jmap:submission',
   'urn:ietf:params:jmap:calendars',
   'urn:ietf:params:jmap:contacts',
   'urn:ietf:params:jmap:principals',

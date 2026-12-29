@@ -6,6 +6,7 @@
 
 import { lazy, Suspense, useEffect, useMemo, type ReactNode } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { labelFor } from '@/i18n';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '@/stores/authStore';
 import { useSchemaStore } from '@/stores/schemaStore';
@@ -87,7 +88,7 @@ export default function AdminPanel() {
   const searchIndex = useSchemaStore((s) => s.searchIndex);
   const pageTitle = useMemo(() => {
     if (!section) return t('dashboard.title', 'Dashboard');
-    if (!viewName) return section;
+    if (!viewName) return labelFor(section);
     let label: string | undefined;
     if (label === undefined) {
       for (const entry of searchIndex) {
@@ -101,7 +102,7 @@ export default function AdminPanel() {
     }
     const name = label ?? friendlyName(viewName);
     const title = id === 'new' ? t('form.createTitle', 'Create {{name}}', { name }) : name;
-    return `${title} · ${section}`;
+    return `${title} · ${labelFor(section)}`;
   }, [section, viewName, id, searchIndex, schema, t]);
 
   useDocumentTitle(pageTitle);

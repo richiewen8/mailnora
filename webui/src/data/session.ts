@@ -16,7 +16,7 @@ import {
 import { useAuthStore, type AccountInfo } from '@/stores/authStore';
 import { useSchemaStore } from '@/stores/schemaStore';
 import { useAccountStore } from '@/stores/accountStore';
-import { setLocale } from '@/i18n';
+import { localizeSchema, setLocale } from '@/i18n';
 
 export interface SessionInfo {
   accounts: Record<string, AccountInfo>;
@@ -64,9 +64,11 @@ export async function initializeSession(signal?: AbortSignal): Promise<true> {
   useAuthStore
     .getState()
     .setSession(info.accounts, info.primaryAccountId, info.apiUrl, info.maxObjectsInGet, info.maxObjectsInSet);
+  setLocale(account.locale);
+  localizeSchema(schema);
   useSchemaStore.getState().setSchema(schema);
   useAccountStore.getState().setAccountInfo(account.permissions, account.edition, account.locale);
-  setLocale(account.locale);
+
   return true;
 }
 

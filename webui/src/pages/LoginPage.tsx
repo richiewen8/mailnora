@@ -13,6 +13,7 @@ import Logo from '@/components/common/Logo';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { getApiBaseUrl } from '@/services/api';
 import { getPortal, type Portal, startAuthFlow } from '@/services/auth/oauth';
 import { errorMessage } from '@/lib/jmapErrors';
 import { LOGIN_HINT_PARAM, parseLoginHint } from '@/lib/loginHint';
@@ -27,6 +28,7 @@ export default function LoginPage() {
   const [username, setUsername] = useState(hint);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const recover = (location.state as {recover?:boolean}|null)?.recover === true;
   const sessionExpired = useAuthStore((s) => s.sessionExpired);
 
   useDocumentTitle(t('login.title', 'Sign in'));
@@ -34,6 +36,23 @@ export default function LoginPage() {
   const local = searchParams.get('local') === '1';
   const [portal, setPortal] = useState<Portal | null>(null);
   const [checking, setChecking] = useState(!local);
+
+  const [domain, setDomain] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (checking || (portal && !local)) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void fetch(`${getApiBaseUrl()}/api/login-domain`, { signal, cache: 'no-store', redirect: 'error' })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => {
+        if (!signal.aborted && typeof data?.domain === 'string' && data.domain) setDomain(data.domain);
+      })
+      .catch(() => {
+        // Login remains available when the server has no domain hint.
+      });
+    return () => controller.abort();
+  }, [checking, local, portal]);
 
   useEffect(() => {
     if (local) return;
@@ -44,14 +63,21 @@ export default function LoginPage() {
       setPortal(provider);
       // A direct login link (including logout) offers both choices without
       // immediately signing the user back in to an existing SSO session.
-      if (originalPath && !sessionExpired) await startAuthFlow('', originalPath, provider);
+      if (recover && ['tf-mailnora', 'tf-stalwart'].includes(provider.client_id ?? '') && originalPath) {
+        const key='mailnora.employee.reauth';
+        const last=Number(sessionStorage.getItem(key)||0);
+        if(Date.now()-last>60000){
+          sessionStorage.setItem(key,String(Date.now()));
+          await startAuthFlow('', originalPath, provider);
+        }
+      } else if (originalPath && !sessionExpired) await startAuthFlow('', originalPath, provider);
     }).catch(() => {
       if (!signal.aborted) setError(t('login.unavailable', 'Single sign-on unavailable. Try local sign-in.'));
     }).finally(() => {
       if (!signal.aborted) setChecking(false);
     });
     return () => controller.abort();
-  }, [local, originalPath, sessionExpired, t]);
+  }, [local, originalPath, sessionExpired, recover, t]);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -76,13 +102,13 @@ export default function LoginPage() {
         aria-hidden="true"
       />
       <div className="tile relative w-full max-w-[400px] px-7 pb-8 pt-9 sm:px-9">
-        <div className="flex justify-center text-foreground">
+        <div data-login-brand className="flex justify-center text-foreground">
           <Logo />
         </div>
 
         <form onSubmit={handleSubmit} className="mt-8 space-y-5">
           <div className="space-y-1.5 text-center">
-            <h1 className="page-title">{t('login.title', 'Sign in')}</h1>
+            <h1 className="page-title">{document.documentElement.lang.startsWith('zh') ? '登录' : 'Sign in'}</h1>
             <p className="text-sm text-muted-foreground">
               {portal && !local ? t('login.ssoPrompt', 'Use your organization account') : t('login.prompt', 'Enter your account name to continue')}
             </p>
@@ -93,7 +119,7 @@ export default function LoginPage() {
             type="text"
             autoComplete="username"
             autoFocus={!hint}
-            placeholder={t('login.usernamePlaceholder', 'user@example.com')}
+            placeholder={domain ? `user@${domain}` : t('login.usernamePlaceholder', 'Enter your full email address')}
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             disabled={loading}

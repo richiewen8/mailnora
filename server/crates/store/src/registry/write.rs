@@ -85,6 +85,16 @@ pub enum RegistryWrite<'x> {
 
 impl RegistryStore {
     pub async fn write(&self, write: RegistryWrite<'_>) -> trc::Result<RegistryWriteResult> {
+        self.write_with_batch(write, |_, _| {}).await
+    }
+
+    /// Attach dependent records to the same atomic insert/update as the registry item.
+    /// Deletions have their own write path and do not invoke the callback.
+    pub async fn write_with_batch(
+        &self,
+        write: RegistryWrite<'_>,
+        append: impl FnOnce(Id, &mut BatchBuilder) + Send,
+    ) -> trc::Result<RegistryWriteResult> {
         let mut set_index = IndexBuilder::default();
         let mut clear_index = IndexBuilder::default();
 
@@ -369,6 +379,7 @@ impl RegistryStore {
                 out,
             );
 
+        append(Id::new(item_id), &mut batch);
         self.store()
             .write_batch(&mut batch)
             .await

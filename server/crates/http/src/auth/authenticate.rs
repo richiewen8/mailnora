@@ -49,7 +49,11 @@ impl Authenticator for Server {
         let epoch = revocations.epoch();
         if let Some((mechanism, token)) = req.authorization() {
             // Check if the credentials are cached
-            if let Some(http_cache) = self.inner.cache.http_auth.get(token) {
+            // Re-evaluate binding, token lifetime and account policy on every portal request.
+            let portal_jwt = mechanism.eq_ignore_ascii_case("bearer")
+                && self.portal().is_some()
+                && token.contains('.');
+            if !portal_jwt && let Some(http_cache) = self.inner.cache.http_auth.get(token) {
                 // Make sure the revision is still valid
                 if self.inner.cache.http_auth.is_live(&http_cache) {
                     let access_token = AccessToken::renew(
@@ -127,18 +131,20 @@ impl Authenticator for Server {
             let cache_ttl = expires_in.map_or(self.core.oauth.oauth_expiry_token, |expires_in| {
                 expires_in.min(self.core.oauth.oauth_expiry_token)
             });
-            revocations.insert(
-                &self.inner.cache.http_auth,
-                token,
-                HttpAuthCache {
-                    account_id: access_token.account_id(),
-                    expires: self.inner.cache.http_auth.expires_in(cache_ttl),
-                    credential_id: access_token.credential_id(),
-                    revision: access_token.revision(),
-                    token_scope: access_token.token_scope(),
-                },
-                epoch,
-            );
+            if !portal_jwt {
+                revocations.insert(
+                    &self.inner.cache.http_auth,
+                    token,
+                    HttpAuthCache {
+                        account_id: access_token.account_id(),
+                        expires: self.inner.cache.http_auth.expires_in(cache_ttl),
+                        credential_id: access_token.credential_id(),
+                        revision: access_token.revision(),
+                        token_scope: access_token.token_scope(),
+                    },
+                    epoch,
+                );
+            }
 
             // Enforce authenticated rate limit
             self.is_http_authenticated_request_allowed(&access_token, session.remote_ip)

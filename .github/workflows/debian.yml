@@ -1,0 +1,25 @@
+name: Debian PostgreSQL build
+on:
+  push:
+    paths: [Dockerfile, "server/**", "webui/**", ".github/workflows/debian.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --build-arg BUILD_JOBS=4 -t mailnora:pg17 .
+      - run: |
+          mkdir -p out
+          cid=$(docker create mailnora:pg17)
+          docker cp "$cid:/usr/local/bin/mailnora" out/mailnora
+          docker cp "$cid:/usr/local/share/mailnora/webui.zip" out/webui.zip
+          docker run --rm mailnora:pg17 --version
+          tar czf build.tar.gz -C out mailnora webui.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mailnora-pg17
+          path: build.tar.gz

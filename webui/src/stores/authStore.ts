@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-SEL
  */
 
+import {getBasePath} from '@/lib/basePath';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
@@ -33,6 +34,7 @@ export interface AuthState {
   maxObjectsInGet: number;
   maxObjectsInSet: number;
   sessionExpired: boolean;
+  recoverEmployee: boolean;
 
   setTokens: (
     access: string,
@@ -54,7 +56,7 @@ export interface AuthState {
   setBookingAccount: (accountId: string | null) => void;
   refuseBookingAccount: (accountId: string) => void;
   logout: () => void;
-  expireSession: () => void;
+  expireSession: (recover?: boolean) => void;
   isAuthenticated: () => boolean;
   isTokenExpiringSoon: () => boolean;
 }
@@ -80,7 +82,7 @@ export const useAuthStore = create<AuthState>()(
       apiUrl: null,
       maxObjectsInGet: 500,
       maxObjectsInSet: 500,
-      sessionExpired: false,
+      sessionExpired: false, recoverEmployee: false,
 
       setTokens: (access, refresh, expiresIn, tokenEndpoint, endSessionEndpoint, clientId, resource) => {
         const lifetime = Number.isFinite(expiresIn) && expiresIn > 0 ? expiresIn * 1000 : null;
@@ -93,7 +95,7 @@ export const useAuthStore = create<AuthState>()(
           endSessionEndpoint: endSessionEndpoint === undefined ? get().endSessionEndpoint : endSessionEndpoint,
           clientId: clientId === undefined ? get().clientId : clientId,
           resource: resource === undefined ? get().resource : resource,
-          sessionExpired: false,
+          sessionExpired: false, recoverEmployee: false,
         });
       },
 
@@ -145,14 +147,15 @@ export const useAuthStore = create<AuthState>()(
           bookingAccountId: null,
           refusedBookingAccounts: [],
           apiUrl: null,
-          sessionExpired: false,
+          sessionExpired: false, recoverEmployee: false,
         });
       },
 
-      expireSession: () => {
+      expireSession: (recover = false) => {
         if (get().accessToken === null) return;
+        const recoverEmployee = recover && ['tf-mailnora', 'tf-stalwart'].includes(get().clientId ?? '') && getBasePath() === '/account';
         get().logout();
-        set({ sessionExpired: true });
+        set({ sessionExpired: true, recoverEmployee });
       },
 
       isAuthenticated: () => {
@@ -170,7 +173,7 @@ export const useAuthStore = create<AuthState>()(
       },
     }),
     {
-      name: 'stalwart-auth',
+      name: getBasePath()==='/admin'?'mailnora-admin-auth-v1':'mailnora-employee-auth-v1',
       storage: {
         getItem: (name) => {
           const value = sessionStorage.getItem(name);

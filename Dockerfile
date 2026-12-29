@@ -16,7 +16,7 @@ ENV CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/src/target \
-    cargo build --release --locked -j "$BUILD_JOBS" -p mailnora && \
+    cargo build --release --locked -j "$BUILD_JOBS" -p mailnora --features postgres && \
     cp target/release/mailnora /mailnora
 
 FROM debian:trixie-slim

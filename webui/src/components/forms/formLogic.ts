@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-SEL
  */
 
+import i18n from '@/i18n';
 import type { TFunction } from 'i18next';
 import { calculateJmapPatch } from '@/lib/jmapPatch';
 import { deepMerge, resolveForm, resolveObject, type ResolvedView } from '@/lib/schemaResolver';
@@ -607,7 +608,7 @@ export function mapSetError(
   for (const prop of error.properties ?? []) {
     const top = prop.split('/')[0];
     if (top && knownFields.has(top)) {
-      const message = error.description ?? messages.invalidValue;
+      const message = i18n.language === 'zh' ? messages.invalidValue : error.description ?? messages.invalidValue;
       if (prop !== top && messages.rendersPath?.(prop.split(FIELD_PATH_SEPARATOR))) {
         fieldErrors[prop] = message;
         continue;

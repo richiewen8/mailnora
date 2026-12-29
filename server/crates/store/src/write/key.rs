@@ -1043,6 +1043,11 @@ pub enum SystemKind {
     SchemaVersion = 0x00,
     NodeId = 0x01,
     ConfigVersion = 0x03,
+    PortalSubject = 0x04,
+    PortalMailbox = 0x05,
+    PortalPolicy = 0x06,
+    PortalSuspended = 0x07,
+    PortalFrozen = 0x08,
 }
 
 impl QueueEvent {

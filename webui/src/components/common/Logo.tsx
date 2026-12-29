@@ -6,6 +6,7 @@
 
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useUIStore } from '@/stores/uiStore';
 import { useBrand } from '@/data/branding';
 
 export function DefaultLogo() {
@@ -22,20 +23,14 @@ export default function Logo() {
   const { t } = useTranslation();
   const { brand, loading } = useBrand();
   const [failed, setFailed] = useState<string | null>(null);
-  const logo = brand?.logo;
+  const dark = useUIStore(s => s.theme === 'dark');
+  const logo = dark && brand?.logoDark ? brand.logoDark : brand?.logo;
 
   if (logo && failed !== logo) {
-    const alt = brand.displayName ?? t('logo.alt', 'Logo');
+    const alt = brand?.displayName ?? t('logo.alt', 'Logo');
     const imgClass = 'h-7 w-auto max-w-[220px] object-contain';
     const onError = () => setFailed(logo);
-    return brand.logoDark ? (
-      <>
-        <img src={logo} alt={alt} className={`${imgClass} dark:hidden`} onError={onError} />
-        <img src={brand.logoDark} alt={alt} className={`${imgClass} hidden dark:block`} onError={onError} />
-      </>
-    ) : (
-      <img src={logo} alt={alt} className={imgClass} onError={onError} />
-    );
+    return <img src={logo} alt={alt} className={imgClass} onError={onError} />;
   }
 
   if (loading) {

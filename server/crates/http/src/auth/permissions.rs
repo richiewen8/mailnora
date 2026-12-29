@@ -37,6 +37,13 @@ impl AccountApiHandler for Server {
     ) -> trc::Result<HttpResponse> {
         let edition = "oss";
 
+        if common::auth::portal::delegated() {
+            return Ok(JsonResponse::new(Account {
+                permissions: access_token.effective_permissions().into_owned().build_permissions_list(),
+                edition,
+                locale: Locale::default(),
+            }).into_http_response());
+        }
         let account_info = self.account_info(access_token.account_id()).await?;
         let is_external_directory = if let Some(domain_name) = account_info.name().try_domain_part()
             && self.get_directory_for_domain(domain_name).await?.is_some()

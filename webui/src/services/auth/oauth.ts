@@ -12,7 +12,7 @@ import i18n from '@/i18n';
 
 const SCOPES_OVERRIDE = import.meta.env.VITE_OAUTH_SCOPES as string | undefined;
 
-const SESSION_PREFIX = 'stalwart-oauth-';
+const SESSION_PREFIX = getBasePath()==='/admin'?'mailnora-admin-oauth-':'mailnora-employee-oauth-';
 
 export interface DiscoveryResponse {
   authorization_endpoint: string;
@@ -149,6 +149,7 @@ export async function exchangeCode(
   }
 
   const response = await fetch(tokenEndpoint, {
+    credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(20000),
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body,
@@ -172,6 +173,7 @@ function getRedirectUri(): string {
 }
 
 export interface Portal extends DiscoveryResponse {
+  admin_sso?: boolean;
   issuer: string;
   client_id: string;
 }
@@ -185,6 +187,7 @@ export async function getPortal(signal: AbortSignal): Promise<Portal | null> {
       ![data.issuer, data.authorization_endpoint, data.token_endpoint].every(url => new URL(url).protocol === 'https:')) {
     throw new Error('Single sign-on requires HTTPS');
   }
+  if (data.admin_sso && getBasePath() === "/admin") return {...data, client_id: "tf-mail-admin"};
   return data;
 }
 

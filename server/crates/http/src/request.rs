@@ -94,8 +94,36 @@ const UPLOAD_OWN_ACCOUNT_ONLY: &str = concat!(
     "Upload to your account and use the returned blobId in the shared account."
 );
 
+pub(crate) fn audit(action:&str,target:&str,source:&str,result:String){
+    if let Ok(Some((issuer,subject,_)))=common::auth::portal::ADMIN_REQUEST.try_with(|v|v.borrow().clone()){
+        use sha2::{Digest, Sha256};
+        // Command names and targets can originate in an untrusted request body.
+        let action = match action {
+            "settings" | "save" | "save_profile" | "profile" | "mine" | "test" |
+            "status" | "suspend" | "resume" | "GET" | "POST" => action,
+            _ if result == "forbidden" => "blocked_method",
+            _ if action.starts_with("x:") || action == "Core/echo" => action,
+            _ => "unknown",
+        };
+        let target = match target {
+            "registry" | "configuration" | "/jmap/session" | "/.well-known/jmap" | "/api/account" |
+            "/api/schema" | "/api/enterprise" | "/api/signatures" | "/jmap" | "/jmap/" => target.to_owned(),
+            _ => format!("ref:{}", Sha256::digest(target.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect::<String>()),
+        };
+        eprintln!("MAILNORA_ADMIN_AUDIT {}",serde_json::json!({
+            "time":store::write::now(),"issuer":issuer,"sub":subject,"source":source,"action":action,"target":target,"result":result
+        }));
+    }
+}
+
 pub trait ParseHttp: Sync + Send {
     fn parse_http_request(
+        &self,
+        req: HttpRequest,
+        session: HttpSessionData,
+    ) -> impl Future<Output = trc::Result<HttpResponse>> + Send;
+
+    fn parse_inner(
         &self,
         req: HttpRequest,
         session: HttpSessionData,
@@ -109,7 +137,29 @@ pub trait ParseHttp: Sync + Send {
 }
 
 impl ParseHttp for Server {
-    async fn parse_http_request(
+    async fn parse_http_request(&self,req:HttpRequest,session:HttpSessionData)->trc::Result<HttpResponse>{
+        use common::auth::portal::ADMIN_REQUEST;
+        let path=req.uri().path();
+        let eligible=match *req.method(){
+            Method::GET => matches!(path,"/jmap/session"|"/.well-known/jmap"|"/api/account"|"/api/schema")||path.starts_with("/api/schema/"),
+            Method::POST => matches!(path,"/api/enterprise"|"/api/signatures"|"/jmap"|"/jmap/"),
+            _=>false,
+        };
+        if !eligible||(!session.is_tls&&!session.remote_ip.is_loopback())||self.portal().is_none(){
+            return self.parse_inner(req,session).await;
+        }
+        let source=session.remote_ip;
+        let action=req.method().to_string();
+        let target=if path.starts_with("/api/schema/"){"/api/schema"}else{path}.to_owned();
+        ADMIN_REQUEST.scope(std::cell::RefCell::new(None),async move{
+            let result=self.parse_inner(req,session).await;
+            let outcome=result.as_ref().map(|r|r.status().as_u16()).unwrap_or(0);
+            audit(&action,&target,&source.to_string(),if outcome==0{"denied".to_string()}else{outcome.to_string()});
+            result
+        }).await
+    }
+
+    async fn parse_inner(
         &self,
         mut req: HttpRequest,
         session: HttpSessionData,
@@ -174,10 +224,27 @@ impl ParseHttp for Server {
                         request.using = allowed_capabilities(&access_token, request.using);
 
                         let mut reservation = self.memory_reservation(MemoryClass::Read);
-                        return Ok(self
-                            .handle_jmap_request(request, &access_token, &session, &mut reservation)
-                            .await
-                            .into_http_response());
+                        if common::auth::portal::delegated(){
+                            // No credential writes, scripts, token issuance, arbitrary
+                            // configuration, mailbox impersonation or persistent grants.
+                            let mut methods=Vec::new();
+                            for call in &request.method_calls{
+                                let method=call.name.as_str().into_owned();
+                                let registry_admin=common::auth::portal::delegated_owner() && method.starts_with("x:");
+                                if !registry_admin && !matches!(method.as_str(),"x:Account/get"|"x:Account/query"|"x:Domain/get"|"x:Domain/query"|"x:Role/get"|"x:Role/query"|"x:Server/get"|"x:Cluster/get"|"x:Node/get"|"x:Node/query"|"x:Queue/get"|"x:Queue/query"|"x:Report/get"|"x:Report/query"|"x:Dashboard/get"|"Core/echo"){
+                                   audit(&method,"registry",&session.remote_ip.to_string(),"forbidden".into());
+                                   return Ok(HttpResponse::new(StatusCode::FORBIDDEN).with_no_store());
+                                }
+                                methods.push(method);
+                            }
+                            let response=self.handle_jmap_request(request,&access_token,&session,&mut reservation).await;
+                            for (action,reply) in methods.iter().zip(&response.method_responses){
+                                let result=if matches!(&reply.method,jmap_proto::response::ResponseMethod::Error(_)){"error"}else{"ok"};
+                                audit(action,action.split('/').next().unwrap_or("registry"),&session.remote_ip.to_string(),result.into());
+                            }
+                            return Ok(response.into_http_response());
+                        }
+                        return Ok(self.handle_jmap_request(request,&access_token,&session,&mut reservation).await.into_http_response());
                     }
                     ("download", &Method::GET) => {
                         // Authenticate request
@@ -1072,6 +1139,14 @@ async fn handle_session<T: SessionStream>(inner: Arc<Inner>, session: SessionDat
 
                         // Parse HTTP request
                         let challenge_uri = req.uri().clone();
+                        let challenge = if req
+                            .authorization()
+                            .is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case("bearer"))
+                        {
+                            AuthChallenge::Bearer
+                        } else {
+                            AuthChallenge::BearerAndBasic
+                        };
                         let challenge_host = req.headers().get(HOST).cloned();
                         match server
                             .parse_http_request(
@@ -1090,25 +1165,24 @@ async fn handle_session<T: SessionStream>(inner: Arc<Inner>, session: SessionDat
                         {
                             Ok(response) => response,
                             Err(err) => {
-                                let response =
-                                    err.into_http_response(AuthChallenge::BearerAndBasic, || {
-                                        resource_metadata_url(
-                                            &server,
-                                            RequestOrigin {
-                                                is_tls,
-                                                authority: challenge_host
-                                                    .as_ref()
-                                                    .and_then(|host| host.to_str().ok())
-                                                    .or_else(|| {
-                                                        challenge_uri
-                                                            .authority()
-                                                            .map(|authority| authority.as_str())
-                                                    })
-                                                    .unwrap_or_default(),
-                                            },
-                                            challenge_uri.path(),
-                                        )
-                                    });
+                                let response = err.into_http_response(challenge, || {
+                                    resource_metadata_url(
+                                        &server,
+                                        RequestOrigin {
+                                            is_tls,
+                                            authority: challenge_host
+                                                .as_ref()
+                                                .and_then(|host| host.to_str().ok())
+                                                .or_else(|| {
+                                                    challenge_uri
+                                                        .authority()
+                                                        .map(|authority| authority.as_str())
+                                                })
+                                                .unwrap_or_default(),
+                                        },
+                                        challenge_uri.path(),
+                                    )
+                                });
                                 trc::error!(err.span_id(session.session_id));
                                 response
                             }

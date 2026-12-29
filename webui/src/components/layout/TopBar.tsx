@@ -5,6 +5,8 @@
  */
 
 import { Link, useNavigate } from 'react-router-dom';
+import { getBasePath } from '@/lib/basePath';
+import { labelFor, toggleLanguage } from '@/i18n';
 import { useTranslation } from 'react-i18next';
 import { LogOut, Menu, Moon, Search, Sun, User } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -33,7 +35,7 @@ import { useLayoutNavigation } from './useLayoutNavigation';
 const IS_MAC = /Mac|iPhone|iPad|iPod/.test(navigator.userAgent);
 
 export function TopBar() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const theme = useUIStore((s) => s.theme);
   const toggleTheme = useUIStore((s) => s.toggleTheme);
@@ -113,6 +115,9 @@ export function TopBar() {
 
         <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
 
+        <Button variant="ghost" size="sm" data-language onClick={toggleLanguage}>
+          {i18n.language === 'zh' ? 'English' : '中文'}
+        </Button>
         <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label={t('toggleTheme', 'Toggle theme')}>
           {theme === 'light' ? (
             <Moon aria-hidden="true" className="h-4 w-4" />
@@ -121,6 +126,24 @@ export function TopBar() {
           )}
         </Button>
 
+        {getBasePath() === '/account' && (
+          <Button asChild variant="outline" size="sm">
+            <Link to="/">{i18n.language === 'zh' ? '返回邮箱' : 'Inbox'}</Link>
+          </Button>
+        )}
+        {getBasePath() === '/account' && (
+          <Button
+            aria-label={t('logout')}
+            variant="ghost"
+            size="icon"
+            onClick={() => {
+              logout();
+              window.location.replace('/account/login');
+            }}
+          >
+            <LogOut size={18} />
+          </Button>
+        )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="icon-lg" aria-label={t('userMenu', 'User menu')}>
@@ -142,7 +165,7 @@ export function TopBar() {
                       }}
                     >
                       <DynamicIcon name={layout.icon} className="mr-2 h-4 w-4" />
-                      {layout.name}
+                      {labelFor(layout.name)}
                     </DropdownMenuItem>
                   ))}
                 </DropdownMenuGroup>

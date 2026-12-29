@@ -6,6 +6,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { labelFor } from '@/i18n';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -17,6 +18,9 @@ import { useUIStore } from '@/stores/uiStore';
 import type { Layout } from '@/types/schema';
 import { activeViewName, layoutNavNodes, navNodeKey, someLink, viewPath, type NavNode } from './navTree';
 import { SIDEBAR_ID, SidebarNavContext, useSidebarNav } from './sidebarContext';
+import { useAuthStore } from '@/stores/authStore';
+import { usePermissionCheckers } from '@/hooks/usePermissions';
+import { getBasePath } from '@/lib/basePath';
 import { useLayoutNavigation } from './useLayoutNavigation';
 
 const itemClass =
@@ -38,7 +42,7 @@ function NavLink({ node, depth }: { node: Extract<NavNode, { kind: 'link' }>; de
 
   if (!nav.isVisible(node.viewName)) return null;
 
-  const label = node.name || t('sidebar.overview', 'Overview');
+  const label = labelFor(node.name) || t('sidebar.overview', 'Overview');
   const content = (
     <>
       {node.icon && <DynamicIcon name={node.icon} className="h-4 w-4 shrink-0" />}
@@ -80,7 +84,7 @@ function NavContainer({ node, depth }: { node: Extract<NavNode, { kind: 'contain
       <CollapsibleTrigger asChild>
         <button type="button" className={cn(itemClass, itemSize(depth))}>
           {node.icon && <DynamicIcon name={node.icon} className="h-4 w-4 shrink-0" />}
-          <span className="truncate">{node.name}</span>
+          <span className="truncate">{labelFor(node.name)}</span>
           <ChevronRight
             aria-hidden="true"
             className="ml-auto h-3.5 w-3.5 shrink-0 opacity-60 transition-transform duration-200 [[data-state=open]>&]:rotate-90"
@@ -127,7 +131,7 @@ function SectionSwitcher({ layouts, activeSection }: { layouts: Layout[]; active
                 type="button"
                 variant="ghost"
                 size="icon"
-                aria-label={target.name}
+                aria-label={labelFor(target.name)}
                 aria-pressed={isActive}
                 onClick={() => {
                   setActiveSection(target.name);
@@ -142,7 +146,7 @@ function SectionSwitcher({ layouts, activeSection }: { layouts: Layout[]; active
                 <DynamicIcon name={target.icon} className="h-4 w-4" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent side="top">{target.name}</TooltipContent>
+            <TooltipContent side="top">{labelFor(target.name)}</TooltipContent>
           </Tooltip>
         );
       })}
@@ -152,6 +156,8 @@ function SectionSwitcher({ layouts, activeSection }: { layouts: Layout[]; active
 
 export function Sidebar() {
   const { layouts, isVisible } = useLayoutNavigation();
+  const { hasPermission } = usePermissionCheckers();
+  const delegated = useAuthStore(s=>s.clientId==='tf-mail-admin');
   const { t } = useTranslation();
   const { pathname } = useLocation();
   const activeSection = useUIStore((s) => s.activeSection);
@@ -187,7 +193,10 @@ export function Sidebar() {
         className="fixed bottom-3 left-3 top-16 z-30 flex w-60 flex-col tile overflow-hidden"
       >
         <div className="flex-1 overflow-y-auto py-2.5 [scrollbar-width:thin]">
-          <nav aria-label={layout.name} className="flex flex-col gap-0.5 px-2.5">
+          <nav aria-label={labelFor(layout.name)} className="flex flex-col gap-0.5 px-2.5">
+            {getBasePath() === '/admin' && (delegated || (hasPermission('sysSystemSettingsUpdate') && hasPermission('sysAccountUpdate'))) &&
+              <><Link to="/signatures" className="px-3 py-2 text-sm font-medium hover:underline">{document.documentElement.lang.startsWith('zh')?'企业邮件签名':'Company signatures'}</Link>
+              <Link to="/enterprise"  className="px-3 py-2 text-sm font-medium hover:underline">{t('login.enterprise', 'Enterprise sign-in')}</Link></>}
             <SidebarNavContext value={nav}>
               <NavNodes nodes={nodes} depth={0} />
             </SidebarNavContext>

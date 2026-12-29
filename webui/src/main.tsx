@@ -4,12 +4,13 @@
  * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-SEL
  */
 
-import { StrictMode } from 'react';
+import { lazy, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import './i18n';
 import './index.css';
 import App from './App';
+import Enterprise from './pages/Enterprise';
 import LoginPage from './pages/LoginPage';
 import OAuthCallback from './pages/OAuthCallback';
 import NotFound from './pages/NotFound';
@@ -25,6 +26,8 @@ bindQueryClientToAuth(queryClient);
 
 const basePath = getBasePath();
 
+const Signatures=lazy(()=>import('./pages/Signatures'));
+const Workspace = lazy(() => import('./pages/Workspace'));
 const router = createBrowserRouter(
   [
     {
@@ -32,6 +35,8 @@ const router = createBrowserRouter(
       element: <App />,
       errorElement: <NotFound />,
       children: [
+        ...(basePath==='/admin'?[{path:'signatures',element:<ProtectedRoute><Signatures/></ProtectedRoute>}]:[]),
+        { path: 'enterprise', element: <ProtectedRoute><Enterprise /></ProtectedRoute> },
         { path: 'login', element: <LoginPage /> },
         { path: 'oauth/callback', element: <OAuthCallback /> },
         {
@@ -46,7 +51,7 @@ const router = createBrowserRouter(
           index: true,
           element: (
             <ProtectedRoute>
-              <AdminPanel />
+              {basePath === '/account' ? <Workspace /> : <AdminPanel />}
             </ProtectedRoute>
           ),
         },

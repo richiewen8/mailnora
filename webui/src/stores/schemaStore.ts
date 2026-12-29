@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-SEL
  */
 
+import { labelFor } from '@/i18n';
 import { create } from 'zustand';
 import { layoutViewFor } from '@/lib/layout';
 import type { Schema, LayoutSubItem } from '@/types/schema';
@@ -170,7 +171,12 @@ export const useSchemaStore = create<SchemaState>()((set) => ({
 
   setSchema: (schema) => {
     const { viewToSection, linkEntries } = walkLayouts(schema);
-    const searchIndex = buildSearchIndex(schema, viewToSection, linkEntries);
+    const searchIndex = buildSearchIndex(schema, viewToSection, linkEntries).map(entry => ({
+      ...entry,
+      text: labelFor(entry.text),
+      keywords: [...(entry.keywords ?? []), entry.text],
+      breadcrumb: entry.breadcrumb.split(' > ').map(labelFor).join(' > '),
+    }));
     set({
       schema,
       isLoaded: true,
