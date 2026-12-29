@@ -1,4 +1,4 @@
-name: Debian PostgreSQL build
+name: Debian RocksDB build
 on:
   push:
     paths: [Dockerfile, "server/**", "webui/**", ".github/workflows/debian.yml"]
@@ -11,15 +11,15 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - run: docker build --build-arg BUILD_JOBS=4 -t mailnora:pg17 .
+      - run: docker build --build-arg BUILD_JOBS=4 -t mailnora:rocks .
       - run: |
           mkdir -p out
-          cid=$(docker create mailnora:pg17)
+          cid=$(docker create mailnora:rocks)
           docker cp "$cid:/usr/local/bin/mailnora" out/mailnora
           docker cp "$cid:/usr/local/share/mailnora/webui.zip" out/webui.zip
-          docker run --rm mailnora:pg17 --version
+          docker run --rm mailnora:rocks --version
           tar czf build.tar.gz -C out mailnora webui.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: mailnora-pg17
+          name: mailnora-rocks
           path: build.tar.gz
