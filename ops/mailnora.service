@@ -3,6 +3,7 @@ Description=Mailnora
 After=network-online.target
 Wants=network-online.target
 ConditionPathExists=/etc/default/mailnora
+RequiresMountsFor=/var/lib/mailnora /srv/mailnora/online
 
 [Service]
 Type=notify

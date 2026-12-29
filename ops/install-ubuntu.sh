@@ -243,7 +243,15 @@ if ((check_dns)); then exit 0; fi
 bootstrap=0
 if [[ ! -s $config || ! -s $data/CURRENT ]]; then
     [[ ! -e $config && ! -L $config ]] || die "检测到现有配置但缺少 RocksDB，先检查数据盘"
-    if [[ -d $data && -n $(find "$data" -mindepth 1 -print -quit) ]]; then
+    if [[ -L $data ]]; then die "Use an actual mount, not a symlink"; fi
+    if mountpoint -q "$data"; then
+        [[ -z $(find "$data" -mindepth 1 -maxdepth 1 ! -name lost+found -print -quit) ]] ||
+            die "Mail volume is not empty"
+        if [[ -e $data/lost+found || -L $data/lost+found ]]; then
+            [[ -d $data/lost+found && ! -L $data/lost+found && -z $(find "$data/lost+found" -mindepth 1 -print -quit) ]] ||
+                die "Check recovered files before setup"
+        fi
+    elif [[ -d $data && -n $(find "$data" -mindepth 1 -print -quit) ]]; then
         die "数据目录非空，拒绝重新初始化"
     fi
     [[ ! -e $app/.initialized ]] || die "已初始化实例丢失配置或数据"
@@ -355,6 +363,10 @@ fi
 for path in /opt /srv /srv/mailnora "$app" /etc/default; do
     if [[ ! -d $path ]]; then install -d -m 0755 "$path"; fi
 done
+if ((bootstrap)) && mountpoint -q "$data"; then
+    chown mailnora:mailnora "$data"
+    chmod 0700 "$data"
+fi
 for path in /etc/mailnora "$data" /var/log/mailnora /srv/mailnora/online; do
     if [[ ! -d $path ]]; then install -d -o mailnora -g mailnora -m 0700 "$path"; fi
     runuser -u mailnora -- test -w "$path" || die "服务账号无法写入 $path"
