@@ -85,6 +85,8 @@ pub struct Command {
     policy: Option<Policy>,
     profile: Option<signature::Profile>,
     mailbox_id: Option<u32>,
+    display_name: Option<String>,
+    subject: Option<String>,
 }
 
 pub fn service_authorized(ip: std::net::IpAddr, secret: &str) -> bool {
@@ -185,7 +187,7 @@ impl Server {
             );
         }
         if !(if machine {
-            matches!(action, "create" | "status" | "freeze" | "restore" | "quota" | "signature_profile")
+            matches!(action, "create" | "status" | "freeze" | "restore" | "quota" | "signature_profile" | "display_name")
         } else {
             matches!(action, "status" | "suspend" | "resume")
         }) {
@@ -283,7 +285,7 @@ impl Server {
         }
         if action == "status" {
             return Ok(
-                json!({"id":id,"email":email,"frozen":frozen,"bound":bound.is_some(),
+                json!({"id":id,"email":email,"display_name":user.description,"frozen":frozen,"bound":bound.is_some(),
          "subject":if machine{None}else{bound.map(|v|v.1)},"suspended":self.portal_read(block).await?.is_some(),
          "quota_mib":user.quotas.get(&StorageQuota::MaxDiskQuota).map(|q|q/1048576)}),
             );
@@ -302,6 +304,11 @@ impl Server {
         } else {
             let was_receive_only = user.permissions == employee_permissions(true);
             match action {
+                "display_name" if !frozen && cmd.mailbox_id==Some(id) && bound.as_ref().is_some_and(|v|Some(&v.1)==cmd.subject.as_ref()) => {
+                    let Some(value)=cmd.display_name else{return Ok(fail("conflict"));};
+                    if value.trim().is_empty() || value.chars().count()>80 || value.chars().any(char::is_control) {return Ok(fail("conflict"));}
+                    user.description=Some(value);
+                }
                 "freeze" if !frozen => {
                     user.permissions = structs::Permissions::Replace(Default::default())
                 }

@@ -234,14 +234,17 @@ impl Server {
         }
         // A separate PKCE client and live TrustForge approval are both required.
         // Never fall back to employee auto-binding for a delegated token.
-        if delegated {
+        let personal = !delegated && portal.admin.as_ref().is_some_and(|(zone,_)|
+            claims.email.as_deref()==Some(format!("admin@{zone}").as_str()));
+        if delegated || personal {
             let (zone, http) = portal.admin.as_ref().ok_or_else(rejected)?;
             if !valid_subject(&claims.sub)||ADMIN_REQUEST.try_with(|_|()).is_err(){return Err(rejected());}
-            ADMIN_REQUEST.with(|v| *v.borrow_mut()=Some((claims.iss.clone(),claims.sub.clone(),false)));
+            if delegated { ADMIN_REQUEST.with(|v| *v.borrow_mut()=Some((claims.iss.clone(),claims.sub.clone(),false))); }
             let digest = std::env::var("MAILNORA_PROVISION_HASH").map_err(|_| rejected())?;
             if digest.len()!=64||!digest.bytes().all(|b| b.is_ascii_digit()||matches!(b,b'a'..=b'f')){return Err(rejected());}
             let body = serde_json::json!({"issuer":claims.iss,"subject":claims.sub,"issued":claims.iat});
-            let decision = http.post(format!("https://portal.{zone}/api/v1/mail-admin/check"))
+            let route=if personal {"owner-inbox"} else {"mail-admin/check"};
+            let decision = http.post(format!("https://portal.{zone}/api/v1/{route}"))
                 .header("X-Mailnora-Proof",digest).header("Content-Type","application/json")
                 .header("Cache-Control", "no-store, no-cache")
                 .body(body.to_string()).send().await.map_err(|_| rejected().reason("TrustForge decision unavailable"))?;
@@ -262,6 +265,42 @@ impl Server {
             if self.registry().is_bootstrap_mode() || exp <= now() { return Err(rejected()); }
             let mut levels=headers.get_all("x-mailnora-scope").iter();
             let owner=levels.next().is_some_and(|v|v=="system") && levels.next().is_none();
+            if personal {
+                if !owner || !self.store().is_same(self.registry().store()) {return Err(rejected());}
+                let address=format!("admin@{zone}");
+                let domain=self.domain(zone).await?.ok_or_else(rejected)?;
+                if domain.names.first().map(AsRef::as_ref)!=Some(zone.as_str()) ||
+                    portal.config.accounts.values().any(|a| a.eq_ignore_ascii_case(&address)) {return Err(rejected());}
+                let id=self.account_id_from_parts("admin",domain.id).await?.ok_or_else(rejected)?;
+                let account=self.registry().object::<structs::Account>(id.into()).await?
+                    .and_then(|a|a.into_user()).ok_or_else(rejected)?;
+                if account.name!="admin" || account.domain_id.document_id()!=domain.id ||
+                    self.portal_read(management::flag(SystemKind::PortalSuspended,id)).await?.is_some() ||
+                    self.portal_read(management::flag(SystemKind::PortalFrozen,id)).await?.is_some() {return Err(rejected());}
+                let local=AccessToken::new(self.access_token(id).await?,req.remote_ip)?;
+                if !local.has_permission(Permission::Authenticate) || !local.has_permission(Permission::JmapEmailGet) {return Err(rejected());}
+                let mut key=vec![SystemKind::PortalSubject as u8];
+                key.extend_from_slice(&(claims.iss.len() as u32).to_be_bytes());
+                key.extend_from_slice(claims.iss.as_bytes());
+                key.extend_from_slice(claims.sub.as_bytes());
+                let link=binding_owner(&claims.iss,&claims.sub,&address,account.created_at.timestamp());
+                match (self.portal_read(key.clone()).await?,self.portal_read(mailbox_key(id)).await?) {
+                    (None,None)=>{
+                        let mut batch=BatchBuilder::new();
+                        reserve_binding(&mut batch,key,&address,id,&link);
+                        self.store().write_batch(&mut batch).await?;
+                    }
+                    (Some(a),Some(b)) if a==address && b==link=>(),
+                    _=>return Err(rejected()),
+                }
+                // Build a separate account-only token without groups, delegation, credentials or system capabilities.
+                let access_token=AccessToken::from_permissions(id,Permission::ALL.iter().copied().filter(|p|{
+                    let n=p.as_str();
+                    local.has_permission(*p) && (matches!(*p,Permission::Authenticate|Permission::EmailSend|Permission::JmapCoreEcho|Permission::JmapIdentityGet|Permission::JmapIdentityChanges)
+                        || ["jmapMailbox","jmapThread","jmapEmail","jmapSearchSnippet","jmapBlob","jmapQuota","jmapPrincipal","jmapAddressBook","jmapContact","jmapCalendar"].iter().any(|s|n.starts_with(*s)))
+                }));
+                return Ok(Authenticated{access_token,expires_in:Some(exp.saturating_sub(now()))});
+            }
             let access_token = if owner {
                 ADMIN_REQUEST.with(|v| if let Some(a)=v.borrow_mut().as_mut(){a.2=true;});
                 AccessToken::from_permissions(u32::MAX - 1, Permission::ALL.iter().copied().filter(|p|{
@@ -337,6 +376,7 @@ impl Server {
             address
         };
         let (name, host) = address.split_once('@').ok_or_else(rejected)?;
+        if portal.admin.is_some() && name.eq_ignore_ascii_case("admin") {return Err(rejected());}
         if manual.is_none() && !policy.allows(host) {
             return Err(rejected().reason("SSO: mailbox domain denied"));
         }

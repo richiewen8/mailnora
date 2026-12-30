@@ -82,6 +82,19 @@ pub async fn validate_account(
             ))));
     }
 
+    let delegated_create = common::auth::portal::delegated_owner()
+        && matches!(&old_account,AccountUpdate::Create(_));
+    if delegated_create {
+        if let Account::User(u)=&*account {
+            if !matches!(u.roles,registry::schema::structs::UserRoles::User)
+                || !matches!(u.permissions,registry::schema::structs::Permissions::Inherit)
+                || !u.member_group_ids.is_empty() || !u.aliases.is_empty()
+                || matches!(u.name.to_ascii_lowercase().as_str(),"admin"|"administrator"|"root"|"postmaster"|"abuse")
+                || u.credentials.values().any(|c|!matches!(c,Credential::Password(_))) {
+                return Ok(Err(SetError::forbidden().with_description("Delegated creation requires an ordinary user without groups or aliases.")));
+            }
+        } else { return Ok(Err(SetError::forbidden())); }
+    }
     let validate_permissions = match (&mut account, old_account) {
         (Account::User(account), AccountUpdate::Update(Account::User(old_account))) => {
             // Validate credentials
@@ -261,7 +274,17 @@ pub async fn validate_account(
         }
     };
 
-    let mut result = if validate_permissions {
+    let mut result = if delegated_create {
+        use registry::{schema::enums::Permission,types::EnumImpl};
+        let perms=server.effective_permissions(&registry::schema::structs::Permissions::Inherit,
+            &server.core.network.security.default_role_ids_user).await?.finalize();
+        if Permission::ALL.iter().copied().any(|p|perms.get(p as usize) &&
+            (p.as_str().starts_with("sys") || p.as_str().starts_with("action")
+             || matches!(p,Permission::Impersonate|Permission::FetchAnyBlob))) {
+            return Ok(Err(SetError::forbidden().with_description("Unsafe default user role.")));
+        }
+        Ok(Ok(ObjectResponse::default()))
+    } else if validate_permissions {
         Ok(server
             .can_set_permissions(access_token, account)
             .await?
