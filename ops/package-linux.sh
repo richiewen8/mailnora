@@ -33,6 +33,7 @@ mkdir "$tmp/$kit"
 cp "$name.tar.gz" "$name.tar.gz.sha256" "$dir/physical-host.md" "$dir/workspace.md" "$dir/install-ubuntu.sh" "$tmp/$kit/"
 cp "$dir/install-ubuntu.sh" install-ubuntu.sh
 if [[ $target == debian-13 ]]; then
+    if [[ $version == v0.0.16 ]]; then cp ops/upgrade-webui-016.sh "$tmp/$kit/"; fi
     mv "$tmp/$kit/install-ubuntu.sh" "$tmp/$kit/install-debian.sh"
 fi
 tar --owner=0 --group=0 -C "$tmp" -cf "$kit.tar" "$kit"

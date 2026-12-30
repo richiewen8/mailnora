@@ -1,0 +1,41 @@
+.mn-panes article .mn-tools {
+  flex-wrap: wrap;
+}
+.mn-inspect {
+  margin: 12px 0;
+}
+.mn-inspect button[aria-expanded='true'] {
+  background: color-mix(in srgb, #3987ff 15%, transparent);
+}
+.mn-inspect .mn-trace,
+.mn-panes article .mn-inspect pre {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.mn-panes article .mn-inspect pre {
+  font: 13px/1.6 monospace;
+  max-height: 55vh;
+  overflow: auto;
+  unicode-bidi: plaintext;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mn-trace dt {
+  margin-top: 12px;
+  opacity: 0.75;
+}
+.mn-trace dd {
+  margin: 4px 0;
+}
+.mn-checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+.mn-checks div {
+  padding: 12px;
+  background: color-mix(in srgb, #3987ff 8%, transparent);
+  border-radius: 8px;
+}

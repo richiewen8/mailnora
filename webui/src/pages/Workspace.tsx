@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { MessageDetails } from './MessageDetails';
+import './messageDetails.css';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -581,6 +583,7 @@ function Desk({ account }: { account: string }) {
                       </p>
                     )}
                     <small>{date(row.receivedAt)}</small>
+                    <MessageDetails key={row.id} api={api} row={row} recipient={identity?.email || ''} tr={tr} />
                     {row.htmlBody?.length ? (
                       <div
                         className="mn-render"

@@ -198,6 +198,25 @@ export function mailbox(accountId: string) {
     });
     return { blobId, name: file.name, type, size: file.size };
   }
+  async function original(id: string, signal: AbortSignal) {
+    const { list } = await call<{ list: { id: string; blobId: string }[] }>(
+      'Email/get',
+      { ids: [id], properties: ['id', 'blobId'] },
+      signal,
+    );
+    const message = list.find((item) => item.id === id);
+    if (
+      !message?.blobId ||
+      [accountId, message.blobId].some((segment) => !segment || segment === '.' || segment === '..')
+    )
+      throw Error('Message unavailable');
+    return apiFetch(
+      '/jmap/download/' +
+        [accountId, message.blobId, 'message.eml'].map(encodeURIComponent).join('/') +
+        '?accept=application%2Foctet-stream',
+      { signal, cache: 'no-store' },
+    );
+  }
   async function download(part: Part) {
     const name = part.name || 'attachment';
     const res = await apiFetch(
@@ -229,7 +248,7 @@ export function mailbox(accountId: string) {
     });
     if (!result.destroyed?.includes(item.id)) throw Error('cancelFailed');
   }
-  return { cancelOccurrence, removeDraft, get, query, change, read, upload, download };
+  return { cancelOccurrence, removeDraft, get, query, change, read, original, upload, download };
 }
 
 export function plainText(row: Item) {

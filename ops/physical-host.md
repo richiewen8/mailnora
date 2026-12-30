@@ -1,4 +1,4 @@
-# Mailnora v0.0.15 - standalone RocksDB
+# Mailnora v0.0.16 - standalone RocksDB
 
 Mount persistent storage at /var/lib/mailnora before initialization. Monitor capacity and snapshot the mail data, configuration, and any separate attachment store together during a maintenance stop. Test recovery independently of TrustForge. This kit does not provision PostgreSQL.
 
