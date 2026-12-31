@@ -148,6 +148,15 @@ impl Portal {
 }
 
 impl Server {
+    pub async fn delegated_creation_domain(&self, id: u32) -> trc::Result<bool> {
+        let Some((zone, _)) = self.portal().and_then(|portal| portal.admin.as_ref()) else {
+            return Ok(false);
+        };
+        Ok(self.domain(zone).await?.is_some_and(|domain| {
+            domain.id == id && domain.names.first().map(AsRef::as_ref) == Some(zone.as_str())
+        }))
+    }
+
     pub fn portal(&self) -> Option<&Portal> {
         // Never override an administrator's external-directory policy.
         if self.get_default_directory().is_some() {

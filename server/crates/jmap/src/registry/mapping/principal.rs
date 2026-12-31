@@ -86,7 +86,9 @@ pub async fn validate_account(
         && matches!(&old_account,AccountUpdate::Create(_));
     if delegated_create {
         if let Account::User(u)=&*account {
-            if !matches!(u.roles,registry::schema::structs::UserRoles::User)
+            if !server.delegated_creation_domain(u.domain_id.document_id()).await?
+                || u.credentials.values().count() != 1
+                || !matches!(u.roles,registry::schema::structs::UserRoles::User)
                 || !matches!(u.permissions,registry::schema::structs::Permissions::Inherit)
                 || !u.member_group_ids.is_empty() || !u.aliases.is_empty()
                 || matches!(u.name.to_ascii_lowercase().as_str(),"admin"|"administrator"|"root"|"postmaster"|"abuse")
