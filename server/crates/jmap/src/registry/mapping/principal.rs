@@ -275,12 +275,14 @@ pub async fn validate_account(
     };
 
     let mut result = if delegated_create {
-        use registry::{schema::enums::Permission,types::EnumImpl};
-        let perms=server.effective_permissions(&registry::schema::structs::Permissions::Inherit,
-            &server.core.network.security.default_role_ids_user).await?.finalize();
-        if Permission::ALL.iter().copied().any(|p|perms.get(p as usize) &&
-            (p.as_str().starts_with("sys") || p.as_str().starts_with("action")
-             || matches!(p,Permission::Impersonate|Permission::FetchAnyBlob))) {
+        let perms = server
+            .effective_permissions(
+                &registry::schema::structs::Permissions::Inherit,
+                &server.core.network.security.default_role_ids_user,
+            )
+            .await?
+            .finalize();
+        if !ordinary_user_permissions(perms) {
             return Ok(Err(SetError::forbidden().with_description("Unsafe default user role.")));
         }
         Ok(Ok(ObjectResponse::default()))
@@ -302,6 +304,37 @@ pub async fn validate_account(
     }
 
     result
+}
+
+// Use the same ceiling as the built-in User role. Personal settings and
+// password changes also use the sys namespace. Custom additions fail closed.
+fn ordinary_user_permissions(mut requested: Permissions) -> bool {
+    let defaults = common::auth::permissions::DefaultPermissions::default();
+    requested.difference(&Permissions::from_permission(defaults.user.as_slice()));
+    requested.is_empty()
+}
+
+#[cfg(test)]
+mod delegated_creation_tests {
+    use super::*;
+
+    #[test]
+    fn default_user_permissions_are_allowed_but_admin_extensions_are_not() {
+        let mut ordinary = common::auth::permissions::DefaultPermissions::default().user;
+        assert!(ordinary.contains(&Permission::SysAccountSettingsGet));
+        assert!(ordinary.contains(&Permission::SysAccountPasswordUpdate));
+        assert!(ordinary_user_permissions(Permissions::from_permission(&ordinary)));
+        for extra in [
+            Permission::Impersonate,
+            Permission::FetchAnyBlob,
+            Permission::SysSystemSettingsUpdate,
+            Permission::SysAccountCreate,
+        ] {
+            ordinary.push(extra);
+            assert!(!ordinary_user_permissions(Permissions::from_permission(&ordinary)));
+            ordinary.pop();
+        }
+    }
 }
 
 pub async fn validate_account_access(
